@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { api } from '../api'
 import { clock, dayOf, near } from '../model'
-import { disconnectPush, pushState, turnOnPush, type PushState } from '../push'
+import { connectPush, disconnectPush, pushState, turnOnPush, type PushState } from '../push'
 import { refresh, set, useApp } from '../store'
 import { toast } from '../ui'
 import { today } from './Rows'
@@ -18,9 +18,10 @@ export function Colours() {
 
 export function Reminders() {
   const [now, setNow] = useState<PushState>(pushState), [busy, setBusy] = useState(false)
-  const run = async (work: () => Promise<unknown>) => { setBusy(true); try { await work() } catch { toast('That didn’t work. Check the internet and try again.') } finally { setBusy(false); setNow(pushState()) } }
+  const run = async (work: () => Promise<unknown>) => { setBusy(true); try { await work() } catch { toast(pushState() === 'failed' ? 'Reminders can’t reach this device.' : 'That didn’t work. Check the internet and try again.') } finally { setBusy(false); setNow(pushState()) } }
   if (now === 'unsupported') return <p className="calm">This browser can’t show reminders. Open the app in Chrome on this device.</p>
   if (now === 'blocked') return <p className="calm">Reminders are blocked on this device. Allow notifications for this app in the browser’s settings, then come back.</p>
+  if (now === 'failed') return <div className="calm"><b>Reminders can’t reach this device</b><small>Turn them on on your other device, or try again here.</small><div className="chan"><button className="pill" disabled={busy} onClick={() => void run(connectPush)}>Try again</button></div></div>
   if (now === 'off') return <button className="wide solid" disabled={busy} onClick={() => void run(turnOnPush)}>Turn on reminders here</button>
   return (
     <div className="calm">

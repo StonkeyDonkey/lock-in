@@ -59,6 +59,12 @@ check('never at night: it moves to 10 PM the evening before', () => {
   assert.strictEqual(ctx.ringAt(cairo(12, 26, 1, 30), local), cairo(12, 25, 23, 30)); // 11:30 PM is not night yet
 });
 
+check('an alarm says the day as it is when it rings', () => {
+  const ahead = (list, now) => JSON.parse(JSON.stringify(ctx.alarmsAhead(list, [], {}, now, local)));
+  assert.deepStrictEqual(ahead([task(2, cairo(12, 27, 9)), task(1, cairo(12, 26, 23, 59))], cairo(12, 25, 12)), [{ at: cairo(12, 26, 21, 59), title: 'Hw 1 is due at 11:59 PM', body: 'Hw 1' }, { at: cairo(12, 26, 22), title: 'Hw 2 is due tomorrow at 9:00 AM', body: 'Hw 2' }]);
+  assert.deepStrictEqual(ahead([task(1, cairo(12, 26, 18)), task(2, null), task(3, cairo(12, 1, 9))], cairo(12, 26, 17)), []); // its time has passed: the notification tells her
+});
+
 check('same time, one reminder; posted late, told at once', () => {
   const due = cairo(12, 26, 18);
   const [x] = notices([task(1, due), task(2, due)], cairo(12, 26, 17, 30));

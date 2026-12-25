@@ -36,6 +36,20 @@ function fakeClassroom(classes, fail) {
   } };
 }
 
+/** Google Calendar, only as much as alarms_ uses. ctx._events: the events in each calendar that exists. */
+function fakeCalendar(ctx) {
+  let n = 0;
+  const of = (id) => { ctx._calendarCalls++; if (!ctx._events[id]) throw new Error('API call to calendar failed with error: Not Found'); return ctx._events[id]; };
+  return {
+    Calendars: { insert: () => { const id = 'cal' + ++n; ctx._events[id] = []; return { id }; } },
+    Events: {
+      list: (id, o) => ({ items: of(id).filter((e) => Date.parse(e.end.dateTime) > Date.parse(o.timeMin) && e.extendedProperties?.private?.lockin === '1') }),
+      insert: (e, id) => { of(id).push({ ...JSON.parse(JSON.stringify(e)), id: 'e' + ++n }); },
+      remove: (id, event) => { ctx._events[id] = of(id).filter((e) => e.id !== event); },
+    },
+  };
+}
+
 function createContext(files = []) {
   const sheets = {}, props = {}, cache = {};
   const ss = {
@@ -50,7 +64,7 @@ function createContext(files = []) {
       newTrigger(name) { const t = { getHandlerFunction: () => name, timeBased: () => t, everyMinutes: () => t, create: () => { ctx._triggers.push(t); return t; } }; return t; },
     },
     _triggers: [],
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
@@ -65,10 +79,11 @@ function createContext(files = []) {
         return { getResponseCode: () => code, getContentText: () => 'why' };
       },
     },
-    _pushes: [], _codes: [], _now: null, _alert: '',
+    _events: {}, _calendarCalls: 0, _pushes: [], _codes: [], _now: null, _alert: '',
     Classroom: fakeClassroom(() => ctx._classes, (id, part) => ctx._fail?.(id, part)), _classes: [], _fail: null,
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
   };
+  ctx.Calendar = fakeCalendar(ctx);
   ctx.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [ctx._now ?? Date.now()])); } static now() { return ctx._now ?? Date.now(); } };
   vm.createContext(ctx);
   for (const f of ['core.js', 'remind.js', 'webPushLib.js', 'push.js', 'classroom.js', 'Code.js', ...files]) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });

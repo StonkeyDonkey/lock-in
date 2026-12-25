@@ -135,6 +135,23 @@ check('reminders go out once, are retried when refused, and stop for a device th
   assert.strictEqual(ask({ action: 'notifyOn', sub: { ...d1, endpoint: 'https://evil.example/x' } }).error, 'bad_input');
 });
 
+check('the alarm calendar follows her homework, and nothing else in it is touched', () => {
+  const at = (h) => ({ dueDate: { year: 2026, month: 12, day: 25 }, dueTime: { hours: h } }), work = [post('a', 'Hw 5', at(16)), post('b', 'Quiz', at(16)), post('c', 'Hw 6', at(20))]; // 18:00 and 22:00 in Cairo
+  const { gs, get, later } = start([cls('11', 'Science A', { work })]), [id] = Object.keys(gs._events), mine = { id: 'hers', summary: 'Dentist', start: { dateTime: iso(-1) }, end: { dateTime: iso(-2) } };
+  const show = () => gs._events[id].filter((e) => e !== mine).map((e) => [e.start.dateTime.slice(11, 16), e.summary]).sort();
+  gs._events[id].push(mine);
+  assert.deepStrictEqual(show(), [['14:00', '2 things are due at 6:00 PM'], ['18:00', 'Hw 6 is due at 10:00 PM']]);
+  const calls = gs._calendarCalls; gs.tick(); assert.strictEqual(gs._calendarCalls, calls); // nothing changed: Google isn't asked
+  get({ changes: [['done:w:a', NOW, true], ['done:w:c', NOW, true]] }); gs.tick();
+  assert.deepStrictEqual(show(), [['14:00', 'Quiz is due at 6:00 PM']]);
+  later(6 * 36e5 + MIN); gs.tick(); assert.deepStrictEqual(show(), [['14:00', 'Quiz is due at 6:00 PM']]); // ringing now: it stays
+  assert.ok(gs._events[id].includes(mine));
+  gs.turnOn(); assert.deepStrictEqual(Object.keys(gs._events), [id]); // a second Turn on makes no second calendar
+  delete gs._events[id]; get({ changes: [['done:w:c', gs._now, false]] }); gs.tick(); gs.tick();
+  assert.deepStrictEqual([gs._props.ALARM_CALENDAR, Object.keys(gs._events)], [undefined, []]); // she deleted it: it stays off
+  gs.turnOn(); assert.strictEqual(Object.values(gs._events)[0].length, 1);
+});
+
 check('after a day without a sync she is told once', () => {
   const { gs, get, later } = start(); get({ action: 'notifyOn', sub: device() }); gs._fail = () => true;
   later(DAY + 14 * 36e5); gs.tick(); gs.tick(); // midnight: no overview in the way

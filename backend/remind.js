@@ -81,8 +81,23 @@ function dueNotices(items, courses, state, now, local, sent) {
     (by[t.due] = by[t.due] || []).push(t);
   });
   return Object.keys(by).sort().map(function (due) {
-    var list = by[due], at = local(Number(due)), when = (at.day === today ? '' : dayName(at.day, today).toLowerCase() + ' ') + 'at ' + clock(at.min);
-    return { keys: list.map(function (t) { return t.id + '@' + t.due; }), title: list.length === 1 ? list[0].t + ' is due ' + when : list.length + ' things are due ' + when,
-      body: list.length === 1 ? 'Tap to open it.' : list.map(function (t) { return t.t; }).join(', ') };
+    var list = by[due];
+    return { keys: list.map(function (t) { return t.id + '@' + t.due; }), title: dueTitle(list, today, local), body: list.length === 1 ? 'Tap to open it.' : names(list) };
+  });
+}
+function names(list) { return list.map(function (t) { return t.t; }).join(', '); }
+/** "Hw 5 is due at 11:59 PM", for things due at the same time, as read on `today`. */
+function dueTitle(list, today, local) {
+  var at = local(list[0].due), when = (at.day === today ? '' : dayName(at.day, today).toLowerCase() + ' ') + 'at ' + clock(at.min);
+  return list.length === 1 ? list[0].t + ' is due ' + when : list.length + ' things are due ' + when;
+}
+
+/** The loud alarms still ahead, one for each moment something is due: what her alarm calendar should hold. */
+function alarmsAhead(items, courses, state, now, local) {
+  var by = {};
+  openTasks(items, courses, state).forEach(function (t) { if (t.due && ringAt(t.due, local) > now) (by[t.due] = by[t.due] || []).push(t); });
+  return Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).slice(0, 50).map(function (due) {
+    var at = ringAt(due, local);
+    return { at: at, title: clip(dueTitle(by[due], local(at).day, local), 200), body: names(by[due]) };
   });
 }
