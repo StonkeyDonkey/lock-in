@@ -62,11 +62,11 @@ const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'
 const DATES = new RegExp(`\\b\\d{1,2}[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?:\\s+\\d{4})?\\b|\\b${MONTH}\\s+(?:\\d{1,2}(?:st|nd|rd|th)?|\\d{4})\\b`, 'gi')
 /** "Energy, part 1 (handwritten) 18/12" is about "Energy". */
 export function tidy(title: string): string {
-  const t = title.replace(/_/g, ' ').replace(/\([^)]*\)/g, ' ').replace(DATES, ' ').replace(/[,\s-]*\b(?:part|pt)\.?\s*\d+\b/gi, ' ').replace(/\s+rec(?:or)?dings?\s*$/i, ' ').replace(/\s+/g, ' ').replace(/^[\s,:;.–-]+|[\s,:;.–-]+$/g, '')
+  const t = title.replace(/_/g, ' ').replace(/\([^)]*\)/g, ' ').replace(DATES, ' ').replace(/[,\s-]*\b(?:part|pt)\.?\s*\d+\b/gi, ' ').replace(/\s+rec(?:or|o)?dings?\s*$/i, ' ').replace(/\s+/g, ' ').replace(/^[\s,:;.–-]+|[\s,:;.–-]+$/g, '')
   return t || title.trim()
 }
 const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-const EMPTY = /^(?:bio|biology|chem|chemistry|phy|physics|english|maths?|science|class|lesson|session|lecture|online|live|rec(?:or)?dings?|video|office|hours?|part|revision|notes?|summary|hw|homework|cw|classwork|quiz|mock|exam|questions?|past|papers?|classified|worksheet|sheet|answers?|ms|qp|mark|scheme|igcse|handwritten|hamdwritten|written|full|solving|course|plan|cs|ch|chapter|ol|al|the|a|an|and|of|in|on|to|for|with|\d+)$/
+const EMPTY = /^(?:bio|biology|chem|chemistry|phy|physics|english|maths?|science|class|lesson|session|lecture|online|live|rec(?:or|o)?dings?|video|office|hours?|part|revision|notes?|summary|hw|homework|cw|classwork|quiz|mock|exam|questions?|past|papers?|classified|worksheet|sheet|answers?|ms|qp|mark|scheme|igcse|handwritten|hamdwritten|written|full|solving|course|plan|cs|ch|chapter|ol|al|the|a|an|and|of|in|on|to|for|with|\d+)$/
 /** The words of a title that say what it is about. "Bio class 5" has none. */
 const about = (t: string) => plain(tidy(t)).split(' ').filter((w) => w && !EMPTY.test(w))
 /** What a post is about: its title, else the line under it, else its file. "21/11 Chemistry class 2" with "Bonding" under it is Bonding. */
