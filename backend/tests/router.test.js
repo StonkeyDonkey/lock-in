@@ -141,6 +141,7 @@ check('the alarm calendar follows her homework, and nothing else in it is touche
   const show = () => gs._events[id].filter((e) => e !== mine).map((e) => [e.start.dateTime.slice(11, 16), e.summary]).sort();
   gs._events[id].push(mine);
   assert.deepStrictEqual(show(), [['14:00', '2 things are due at 6:00 PM'], ['18:00', 'Hw 6 is due at 10:00 PM']]);
+  assert.deepStrictEqual(gs._events[id].find((e) => e !== mine).reminders, { useDefault: false, overrides: [10, 5, 0].map((minutes) => ({ method: 'popup', minutes })) });
   const calls = gs._calendarCalls; gs.tick(); assert.strictEqual(gs._calendarCalls, calls); // nothing changed: Google isn't asked
   get({ changes: [['done:w:a', NOW, true], ['done:w:c', NOW, true]] }); gs.tick();
   assert.deepStrictEqual(show(), [['14:00', 'Quiz is due at 6:00 PM']]);

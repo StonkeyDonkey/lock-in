@@ -90,7 +90,8 @@ function tick() {
 }
 
 /**
- * Keeps her "Lock-in alarms" calendar equal to what is ahead; an alarm app on her tablet rings when an event starts.
+ * Keeps her "Lock-in alarms" calendar equal to what is ahead. Google Calendar has no real alarm, so its app sounds three
+ * times: 10 and 5 minutes before an event, and when it starts. Ticking the homework in between stops the rest.
  * Only events marked as ours are touched. Deleting the calendar turns this off, and Lock-in > Turn on makes it again.
  */
 function alarms_(now) {
@@ -110,7 +111,7 @@ function alarms_(now) {
   });
   Object.keys(missing).forEach(function (key) {
     var a = missing[key], time = function (ms) { return { dateTime: new Date(ms).toISOString() }; };
-    Calendar.Events.insert({ summary: a.title, description: a.body + '\n' + APP_URL + '#todo', start: time(a.at), end: time(a.at + 15 * 6e4), reminders: { useDefault: false }, extendedProperties: { private: { lockin: '1' } } }, id);
+    Calendar.Events.insert({ summary: a.title, description: a.body + '\n' + APP_URL + '#todo', start: time(a.at), end: time(a.at + 15 * 6e4), reminders: { useDefault: false, overrides: [10, 5, 0].map(function (m) { return { method: 'popup', minutes: m }; }) }, extendedProperties: { private: { lockin: '1' } } }, id);
   });
   props.setProperty('ALARMS', sign);
 }
