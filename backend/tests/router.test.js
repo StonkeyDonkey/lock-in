@@ -135,22 +135,21 @@ check('reminders go out once, are retried when refused, and stop for a device th
   assert.strictEqual(ask({ action: 'notifyOn', sub: { ...d1, endpoint: 'https://evil.example/x' } }).error, 'bad_input');
 });
 
-check('the alarm calendar follows her homework, and nothing else in it is touched', () => {
+check('the alarms in her main calendar follow her homework, and her own events are never touched', () => {
   const at = (h) => ({ dueDate: { year: 2026, month: 12, day: 25 }, dueTime: { hours: h } }), work = [post('a', 'Hw 5', at(16)), post('b', 'Quiz', at(16)), post('c', 'Hw 6', at(20))]; // 18:00 and 22:00 in Cairo
-  const { gs, get, later } = start([cls('11', 'Science A', { work })]), [id] = Object.keys(gs._events), mine = { id: 'hers', summary: 'Dentist', start: { dateTime: iso(-1) }, end: { dateTime: iso(-2) } };
-  const show = () => gs._events[id].filter((e) => e !== mine).map((e) => [e.start.dateTime.slice(11, 16), e.summary]).sort();
-  gs._events[id].push(mine);
+  const { gs, get, later } = start([cls('11', 'Science A', { work })]);
+  const hers = [{ id: 'h1', summary: 'Dentist', start: { dateTime: iso(-1) }, end: { dateTime: iso(-2) } }, { id: 'h2', summary: 'Birthday', start: { date: '2026-12-26' }, end: { date: '2026-12-27' } },
+    { id: 'h3', summary: 'Hw 6 is due at 10:00 PM', start: { dateTime: iso(-1) }, end: { dateTime: iso(-2) }, extendedProperties: { private: { other: '1' } } }];
+  const show = () => gs._events.filter((e) => !hers.includes(e)).map((e) => [e.start.dateTime.slice(11, 16), e.summary]).sort();
   assert.deepStrictEqual(show(), [['14:00', '2 things are due at 6:00 PM'], ['18:00', 'Hw 6 is due at 10:00 PM']]);
-  assert.deepStrictEqual(gs._events[id].find((e) => e !== mine).reminders, { useDefault: false, overrides: [10, 5, 0].map((minutes) => ({ method: 'popup', minutes })) });
+  assert.deepStrictEqual(gs._events[0].reminders, { useDefault: false, overrides: [10, 5, 0].map((minutes) => ({ method: 'popup', minutes })) });
+  gs._events.push(...hers);
   const calls = gs._calendarCalls; gs.tick(); assert.strictEqual(gs._calendarCalls, calls); // nothing changed: Google isn't asked
   get({ changes: [['done:w:a', NOW, true], ['done:w:c', NOW, true]] }); gs.tick();
   assert.deepStrictEqual(show(), [['14:00', 'Quiz is due at 6:00 PM']]);
-  later(6 * 36e5 + MIN); gs.tick(); assert.deepStrictEqual(show(), [['14:00', 'Quiz is due at 6:00 PM']]); // ringing now: it stays
-  assert.ok(gs._events[id].includes(mine));
-  gs.turnOn(); assert.deepStrictEqual(Object.keys(gs._events), [id]); // a second Turn on makes no second calendar
-  delete gs._events[id]; get({ changes: [['done:w:c', gs._now, false]] }); gs.tick(); gs.tick();
-  assert.deepStrictEqual([gs._props.ALARM_CALENDAR, Object.keys(gs._events)], [undefined, []]); // she deleted it: it stays off
-  gs.turnOn(); assert.strictEqual(Object.values(gs._events)[0].length, 1);
+  gs.turnOn(); assert.strictEqual(show().length, 1); // a second Turn on adds nothing twice
+  later(6 * 36e5 + MIN); gs.tick(); assert.deepStrictEqual(show(), [['14:00', 'Quiz is due at 6:00 PM']]); // sounding now: it stays
+  assert.ok(hers.every((e) => gs._events.includes(e)));
 });
 
 check('after a day without a sync she is told once', () => {

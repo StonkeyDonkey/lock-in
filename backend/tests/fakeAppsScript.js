@@ -36,16 +36,15 @@ function fakeClassroom(classes, fail) {
   } };
 }
 
-/** Google Calendar, only as much as alarms_ uses. ctx._events: the events in each calendar that exists. */
+/** Her main Google calendar, only as much as alarms_ uses. It ignores the filter for our mark, so the tests prove the code checks it too. */
 function fakeCalendar(ctx) {
   let n = 0;
-  const of = (id) => { ctx._calendarCalls++; if (!ctx._events[id]) throw new Error('API call to calendar failed with error: Not Found'); return ctx._events[id]; };
+  const only = (id) => { ctx._calendarCalls++; if (id !== 'primary') throw new Error('Not Found'); };
   return {
-    Calendars: { insert: () => { const id = 'cal' + ++n; ctx._events[id] = []; return { id }; } },
     Events: {
-      list: (id, o) => ({ items: of(id).filter((e) => Date.parse(e.end.dateTime) > Date.parse(o.timeMin) && e.extendedProperties?.private?.lockin === '1') }),
-      insert: (e, id) => { of(id).push({ ...JSON.parse(JSON.stringify(e)), id: 'e' + ++n }); },
-      remove: (id, event) => { ctx._events[id] = of(id).filter((e) => e.id !== event); },
+      list: (id, o) => { only(id); return { items: ctx._events.filter((e) => Date.parse(e.end.dateTime || e.end.date) > Date.parse(o.timeMin)) }; },
+      insert: (e, id) => { only(id); ctx._events.push({ ...JSON.parse(JSON.stringify(e)), id: 'e' + ++n }); },
+      remove: (id, event) => { only(id); ctx._events = ctx._events.filter((e) => e.id !== event); },
     },
   };
 }
@@ -79,7 +78,7 @@ function createContext(files = []) {
         return { getResponseCode: () => code, getContentText: () => 'why' };
       },
     },
-    _events: {}, _calendarCalls: 0, _pushes: [], _codes: [], _now: null, _alert: '',
+    _events: [], _calendarCalls: 0, _pushes: [], _codes: [], _now: null, _alert: '',
     Classroom: fakeClassroom(() => ctx._classes, (id, part) => ctx._fail?.(id, part)), _classes: [], _fail: null,
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
   };

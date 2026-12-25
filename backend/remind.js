@@ -92,7 +92,7 @@ function dueTitle(list, today, local) {
   return list.length === 1 ? list[0].t + ' is due ' + when : list.length + ' things are due ' + when;
 }
 
-/** The loud alarms still ahead, one for each moment something is due: what her alarm calendar should hold. */
+/** The loud alarms still ahead, one for each moment something is due: what her calendar should hold. */
 function alarmsAhead(items, courses, state, now, local) {
   var by = {};
   openTasks(items, courses, state).forEach(function (t) { if (t.due && ringAt(t.due, local) > now) (by[t.due] = by[t.due] || []).push(t); });

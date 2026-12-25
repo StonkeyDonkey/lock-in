@@ -90,28 +90,24 @@ function tick() {
 }
 
 /**
- * Keeps her "Lock-in alarms" calendar equal to what is ahead. Google Calendar has no real alarm, so its app sounds three
- * times: 10 and 5 minutes before an event, and when it starts. Ticking the homework in between stops the rest.
- * Only events marked as ours are touched. Deleting the calendar turns this off, and Lock-in > Turn on makes it again.
+ * Keeps the alarms in her main Google calendar equal to what is ahead. Google Calendar has no real alarm, so its app sounds
+ * three times: 10 and 5 minutes before an event, and when it starts. Ticking the homework in between stops the rest.
+ * Her own events are in there too: only events carrying our mark are ever removed.
  */
 function alarms_(now) {
-  var props = PropertiesService.getScriptProperties(), id = props.getProperty('ALARM_CALENDAR');
-  if (!id) return;
-  var copy = copy_(), ahead = alarmsAhead(copy.items, copy.courses, state_(), now, local_), sign = sha256_(JSON.stringify(ahead)), missing = {}, there;
+  var props = PropertiesService.getScriptProperties(), copy = copy_();
+  var ahead = alarmsAhead(copy.items, copy.courses, state_(), now, local_), sign = sha256_(JSON.stringify(ahead)), missing = {};
   if (props.getProperty('ALARMS') === sign) return;
   ahead.forEach(function (a) { missing[a.at + ' ' + a.title] = a; });
-  try { there = Calendar.Events.list(id, { timeMin: new Date(now).toISOString(), privateExtendedProperty: 'lockin=1', singleEvents: true, maxResults: 250 }).items || []; } catch (e) {
-    if (/not ?found/i.test(e && e.message)) props.deleteProperty('ALARM_CALENDAR');
-    throw e;
-  }
-  there.forEach(function (e) {
+  (Calendar.Events.list('primary', { timeMin: new Date(now).toISOString(), privateExtendedProperty: 'lockin=1', singleEvents: true, maxResults: 250 }).items || []).forEach(function (e) {
+    if (!e.extendedProperties || !e.extendedProperties.private || e.extendedProperties.private.lockin !== '1') return; // never hers, even if Google ignored the filter
     var at = Date.parse(e.start.dateTime), key = at + ' ' + e.summary;
     if (missing[key]) delete missing[key];
-    else if (at > now) Calendar.Events.remove(id, e.id); // one that is ringing now is left alone
+    else if (at > now) Calendar.Events.remove('primary', e.id); // one that is ringing now is left alone
   });
   Object.keys(missing).forEach(function (key) {
     var a = missing[key], time = function (ms) { return { dateTime: new Date(ms).toISOString() }; };
-    Calendar.Events.insert({ summary: a.title, description: a.body + '\n' + APP_URL + '#todo', start: time(a.at), end: time(a.at + 15 * 6e4), reminders: { useDefault: false, overrides: [10, 5, 0].map(function (m) { return { method: 'popup', minutes: m }; }) }, extendedProperties: { private: { lockin: '1' } } }, id);
+    Calendar.Events.insert({ summary: a.title, description: a.body + '\n' + APP_URL + '#todo', start: time(a.at), end: time(a.at + 15 * 6e4), reminders: { useDefault: false, overrides: [10, 5, 0].map(function (m) { return { method: 'popup', minutes: m }; }) }, extendedProperties: { private: { lockin: '1' } } }, 'primary');
   });
   props.setProperty('ALARMS', sign);
 }
@@ -187,13 +183,12 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Lock-in').addItem('Turn on', 'turnOn').addItem('New private link', 'newLink').addToUi();
 }
 
-/** The first click makes Google ask for permission. Then it reads Classroom, starts the timer and makes the alarm calendar. */
+/** The first click makes Google ask for permission. Then it reads Classroom, starts the timer and puts the alarms in her calendar. */
 function turnOn() {
   setup();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
   var ok = readClassroom_(), props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('ALARM_CALENDAR')) props.setProperty('ALARM_CALENDAR', Calendar.Calendars.insert({ summary: 'Lock-in alarms', timeZone: 'Africa/Cairo' }).id);
   props.deleteProperty('ALARMS');
   alarms_(Date.now());
   SpreadsheetApp.getUi().alert(ok ? 'Lock-in is on. It read ' + copy_().courses.length + ' classes and will keep them up to date.' : 'Lock-in is on, but not every class could be read. It tries again every 15 minutes.');
