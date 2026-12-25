@@ -59,24 +59,38 @@ export function join(items: Item[], courses: Course[], state: State): CourseView
 // ---- topics ----
 
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'
-const DATES = new RegExp(`\\b\\d{1,2}[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?:\\s+\\d{4})?\\b|\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, 'gi')
+const DATES = new RegExp(`\\b\\d{1,2}[/.-]\\d{1,2}(?:[/.-]\\d{2,4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?:\\s+\\d{4})?\\b|\\b${MONTH}\\s+(?:\\d{1,2}(?:st|nd|rd|th)?|\\d{4})\\b`, 'gi')
 /** "Energy, part 1 (handwritten) 18/12" is about "Energy". */
 export function tidy(title: string): string {
-  const t = title.replace(/_/g, ' ').replace(/\([^)]*\)/g, ' ').replace(DATES, ' ').replace(/[,\s-]*\b(?:part|pt)\.?\s*\d+\b/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,:;.–-]+|[\s,:;.–-]+$/g, '')
+  const t = title.replace(/_/g, ' ').replace(/\([^)]*\)/g, ' ').replace(DATES, ' ').replace(/[,\s-]*\b(?:part|pt)\.?\s*\d+\b/gi, ' ').replace(/\s+rec(?:or)?dings?\s*$/i, ' ').replace(/\s+/g, ' ').replace(/^[\s,:;.–-]+|[\s,:;.–-]+$/g, '')
   return t || title.trim()
 }
 const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-const EMPTY = /^(?:bio|biology|chem|chemistry|phy|physics|english|maths?|science|class|lesson|session|lecture|online|live|recordings?|video|office|hours?|part|revision|notes?|summary|hw|homework|cw|classwork|quiz|mock|exam|questions?|past|papers?|classified|worksheet|sheet|answers?|ms|qp|mark|scheme|igcse|the|a|an|and|of|in|on|to|for|with|\d+)$/
+const EMPTY = /^(?:bio|biology|chem|chemistry|phy|physics|english|maths?|science|class|lesson|session|lecture|online|live|rec(?:or)?dings?|video|office|hours?|part|revision|notes?|summary|hw|homework|cw|classwork|quiz|mock|exam|questions?|past|papers?|classified|worksheet|sheet|answers?|ms|qp|mark|scheme|igcse|handwritten|hamdwritten|written|full|solving|course|plan|cs|ch|chapter|ol|al|the|a|an|and|of|in|on|to|for|with|\d+)$/
 /** The words of a title that say what it is about. "Bio class 5" has none. */
 const about = (t: string) => plain(tidy(t)).split(' ').filter((w) => w && !EMPTY.test(w))
+/** What a post is about: its title, else the line under it, else its file. "21/11 Chemistry class 2" with "Bonding" under it is Bonding. */
+function says(i: View, items: View[]): string {
+  const line = (text = '') => { const l = text.split('\n')[0].trim(); return l.length <= 60 && !/https?:/i.test(l) ? l : '' }
+  const file = (name = '') => { const n = name.replace(/\.\w{2,4}$/, ''); return /\bch(?:apter|\.)?\s*\d.*/i.exec(n)?.[0] ?? n }
+  const post = i.id.split(':')[1], mates = i.id.startsWith('m:') ? items.filter((o) => o !== i && o.id.split(':')[1] === post) : []
+  return [i.t, line(i.text), file(i.file), ...mates.map((o) => file(o.file))].find((t) => about(t).length) ?? ''
+}
 const covers = (a: string[], b: string[]) => a.length > 0 && a.every((w) => b.includes(w))
 
 export function topicsOf(course: CourseView, state: State): { topics: Topic[]; removed: Topic[]; loose: View[] } {
   const prefix = 'topic:' + course.id + ':', from = (id: string) => state[prefix + id] ?? {}
-  const wanted = (i: View) => (course.source === 'notes' ? i.kind === 'note' : course.source === 'work' ? i.kind === 'q' || i.kind === 'task' : false)
+  const wanted = (i: View) => (course.source === 'notes' ? i.kind === 'note' && !/\b(?:course plan|syllabus|timetable|schedule)\b/i.test(i.t) : course.source === 'work' ? i.kind === 'q' || i.kind === 'task' : false)
   type Seed = { id: string; t: string; s: string; at: number; item?: View }
-  const seeds: Seed[] = course.items.filter(wanted).map((i) => ({ id: i.id, t: i.t, s: i.s, at: i.at, item: i }))
+  const seeds: Seed[] = course.items.filter(wanted).map((i) => ({ id: i.id, t: says(i, course.items), s: i.s, at: i.at, item: i }))
   for (const k of Object.keys(state)) if (k.startsWith(prefix) && state[k]?.own) seeds.push({ id: k.slice(prefix.length), t: state[k].name, s: state[k].s, at: state[k].at })
+  const old = (a: { at: number }, b: { at: number }) => a.at - b.at, same = (a: string, b: string) => a === b || a === 'General' || b === 'General'
+  // A lesson without notes is a topic too: the first recording that says what it is about stands for it.
+  if (course.source === 'notes') for (const i of course.items.filter((x) => x.kind === 'rec' && x.topic === undefined).sort(old)) {
+    const t = says(i, course.items), words = about(t)
+    if (words.length && !seeds.some((x) => same(x.s, i.s) && (covers(about(x.t), words) || covers(words, about(x.t))))) seeds.push({ id: i.id, t, s: i.s, at: i.at, item: i })
+  }
+  const seeded = new Set(seeds.map((x) => x.id))
   seeds.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
 
   // Same title and subject: one topic. Hers wins: `alone` splits it, `into` joins it to another.
@@ -84,7 +98,7 @@ export function topicsOf(course: CourseView, state: State): { topics: Topic[]; r
   const groupOf = (x: Seed, hops = 0): string => {
     const to = from(x.id).into && known.get(from(x.id).into)
     if (to && to !== x && hops < 5) return groupOf(to, hops + 1)
-    return !x.item || from(x.id).alone ? 'id ' + x.id : x.s + '|' + plain(tidy(x.t))
+    return !x.item || !x.t || from(x.id).alone ? 'id ' + x.id : x.s + '|' + plain(tidy(x.t))
   }
   const groups = new Map<string, Seed[]>()
   for (const x of seeds) { const g = groupOf(x); groups.set(g, [...(groups.get(g) ?? []), x]) }
@@ -95,8 +109,8 @@ export function topicsOf(course: CourseView, state: State): { topics: Topic[]; r
     const lead = members.find((m) => !from(m.id).into) ?? members[0], ids = [lead, ...members.filter((m) => m !== lead)].map((m) => m.id)
     const first = (prefix: string) => { for (const id of ids) { const v = state[prefix + id]; if (v !== undefined && v !== null) return v } }
     const my = Object.assign({}, ...ids.filter((id) => !from(id).into).reverse().map(from)) // a joined topic takes the other's name
-    const topic: Topic = { key: lead.id, ids, c: course.id, s: lead.s, t: my.t || (lead.item ? tidy(lead.t) : lead.t), notes: [], recs: [], sets: [], known: first('known:') ?? 0, hard: first('hard:') ?? 2, miss: false, min: my.min, own: !lead.item, at: lead.at }
-    members.forEach((m) => m.item && (m.item.kind === 'note' ? topic.notes : topic.sets).push(m.item))
+    const topic: Topic = { key: lead.id, ids, c: course.id, s: lead.s, t: my.t || (lead.item ? (lead.t ? tidy(lead.t) : lead.item.t) : lead.t), notes: [], recs: [], sets: [], known: first('known:') ?? 0, hard: first('hard:') ?? 2, miss: false, min: my.min, own: !lead.item, at: lead.at }
+    members.forEach((m) => m.item && (m.item.kind === 'note' ? topic.notes : m.item.kind === 'rec' ? topic.recs : topic.sets).push(m.item))
     all.push(topic)
     if (my.off) off.add(topic)
   }
@@ -105,17 +119,16 @@ export function topicsOf(course: CourseView, state: State): { topics: Topic[]; r
   const topics = all.filter((t) => !off.has(t)), loose: View[] = []
   const names = topics.map((t) => [t, about(t.t)] as const)
   for (const i of course.items) {
-    if (wanted(i) || i.kind === 'news' || i.kind === 'task') continue
-    const words = about(i.t), sameSubject = (t: Topic) => t.s === i.s || i.s === 'General' || t.s === 'General'
+    if (seeded.has(i.id) || i.kind === 'news' || i.kind === 'task') continue
+    const words = about(says(i, course.items))
     let to = i.topic ? all.find((t) => t.ids.includes(i.topic!)) : undefined
     if (!to && i.topic !== '') {
-      to = names.filter(([t, w]) => sameSubject(t) && (covers(w, words) || covers(words, w))).sort((a, b) => b[1].filter((w) => words.includes(w)).length - a[1].filter((w) => words.includes(w)).length)[0]?.[0]
+      to = names.filter(([t, w]) => same(t.s, i.s) && (covers(w, words) || covers(words, w))).sort((a, b) => b[1].filter((w) => words.includes(w)).length - a[1].filter((w) => words.includes(w)).length)[0]?.[0]
       if (!to && i.kind === 'rec' && !words.length) to = topics.filter((t) => !t.own && t.s === i.s && Math.abs(t.at - i.at) <= 3 * DAY).sort((a, b) => Math.abs(a.at - i.at) - Math.abs(b.at - i.at))[0]
     }
     if (to) (i.kind === 'rec' ? to.recs : i.kind === 'note' ? to.notes : to.sets).push(i)
     else loose.push(i)
   }
-  const old = (a: View, b: View) => a.at - b.at
   all.forEach((t) => { t.recs.sort(old); t.notes.sort(old); t.sets.sort(old); t.miss = t.known < 2 && (t.notes.length > 0 || t.known === 1) || t.recs.some((r) => !r.done) })
   return { topics, removed: [...off], loose }
 }

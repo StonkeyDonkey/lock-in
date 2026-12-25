@@ -64,8 +64,19 @@ check('recordings and questions join their topic by title, then by date, and oth
   const items = [it('n1', 'note', 'Pressure', 'Physics', 0), it('n2', 'note', 'Animal nutrition', 'Biology', 0), it('n3', 'note', 'Plant nutrition', 'Biology', 6),
     it('r1', 'rec', 'Session 5: Pressure', 'Physics', 9), it('r2', 'rec', 'Bio class', 'Biology', 5), it('r3', 'rec', 'Bio class 9', 'Biology', 20), it('r4', 'rec', 'Generating electricity', 'Physics', 0), it('q1', 'q', 'Animal nutrition classified', 'Biology', 30), it('q2', 'q', 'Past papers', 'Biology', 0)]
   const at = (state: State = {}) => { const r = topicsOf(one(items, state), state); return [Object.fromEntries(r.topics.map((t) => [t.t, [...t.recs, ...t.sets].map((i) => i.id)])), r.loose.map((i) => i.id).sort()] }
-  assert.deepStrictEqual(at(), [{ Pressure: ['r1'], 'Animal nutrition': ['q1'], 'Plant nutrition': ['r2'] }, ['q2', 'r3', 'r4']])
+  assert.deepStrictEqual(at(), [{ 'Generating electricity': ['r4'], Pressure: ['r1'], 'Animal nutrition': ['q1'], 'Plant nutrition': ['r2'] }, ['q2', 'r3']])
   assert.deepStrictEqual(at({ 'edit:r4': { topic: 'n1' }, 'edit:r2': { topic: '' } }), [{ Pressure: ['r4', 'r1'], 'Animal nutrition': ['q1'], 'Plant nutrition': [] }, ['q2', 'r2', 'r3']])
+})
+
+check('a lesson without notes is a topic, named by the line under it or its file when the title says nothing', () => {
+  const items = [it('m:1', 'rec', '21/11 Chemistry class 2', 'Chemistry', 0, { text: 'Bonding\n\nhttps://z.co/r\n\nPasscode: x' }), it('m:2', 'rec', '5/12 Chemistry class 4', 'Chemistry', 1, { text: 'Separation techniques' }), it('m:3', 'rec', 'Chemistry office hours 2', 'Chemistry', 2, { text: 'Bonding + Separation techniques' }),
+    it('m:4', 'rec', '12/12 Chemistry class 5', 'Chemistry', 30, { text: 'Solving' }), it('m:5:v', 'rec', '5/11 physics recording', 'Physics', 0, { file: 'CS - Live Session 4   5 Dec Ch. 3 Forces.mp4' }),
+    it('m:6:v', 'rec', '28/11 physics recording+ handwritten notes', 'Physics', 1, { file: 'Live Session 3 28 Nov Ch. 2 Motion graphs.mp4' }), it('m:6:n', 'note', '28/11 physics recording+ handwritten notes', 'Physics', 1, { file: '28th November physics handwritten notes.pdf' }),
+    it('m:7:n', 'note', '20/11 physics handwritten notes', 'Physics', 20), it('m:8:n', 'note', '27/11 physics handwritten notes', 'Physics', 30), it('m:9:n', 'note', 'Biology course plan'), it('m:10:n', 'note', 'June 2027 Cs 3', 'Biology', 40)]
+  const r = topicsOf(one(items), {})
+  assert.deepStrictEqual(r.topics.map((t) => [t.t, t.notes.length, t.recs.map((i) => i.id)]), [['Bonding', 0, ['m:1']], ['Ch. 3 Forces', 0, ['m:5:v']], ['Separation techniques', 0, ['m:2', 'm:3']], ['Ch. 2 Motion graphs', 1, ['m:6:v']], ['20/11 physics handwritten notes', 1, []], ['27/11 physics handwritten notes', 1, []], ['June 2027 Cs 3', 1, []]])
+  assert.deepStrictEqual(r.loose.map((i) => i.id).sort(), ['m:4', 'm:9:n'])
+  assert.deepStrictEqual(topicsOf(one(items), { 'topic:c1:m:1': { off: true } }).removed.map((t) => t.t), ['Bonding'])
 })
 
 check('missed: a lesson not watched, or notes not known', () => {

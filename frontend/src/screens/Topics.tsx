@@ -9,7 +9,7 @@ import { set, topics, useApp, useCourses } from '../store'
 import { change, openSheet } from '../ui'
 import { Back } from './Home'
 
-const SOURCE: Record<Source, [string, string]> = { notes: ['My notes', 'Each note is a topic. Good for the sciences'], work: ['Practice questions and homework', 'Each set or homework is a topic'], own: ['My own list', 'I write or paste the topics'] }
+const SOURCE: Record<Source, [string, string]> = { notes: ['My notes', 'Each note is a topic, and so is a lesson without notes'], work: ['Practice questions and homework', 'Each set or homework is a topic'], own: ['My own list', 'I write or paste the topics'] }
 const count = (n: number, one: string) => (n ? `${n} ${one}${n > 1 ? 's' : ''}` : '')
 
 /** Everything a topic has, as normal rows. */
