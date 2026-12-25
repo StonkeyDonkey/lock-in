@@ -1,7 +1,7 @@
 // The rows every screen is made of.
 import { useState, type ReactNode } from 'react'
 
-import { clock, dayOf, HARDNESS, isLate, knownOf, LEVELS, near, ratedAs, tone, videoSearch, webLink, type CourseView, type Doc, type View } from '../model'
+import { lineOf, clock, dayOf, HARDNESS, isLate, knownOf, LEVELS, near, ratedAs, tone, videoSearch, webLink, type CourseView, type Doc, type View } from '../model'
 import { set, topics, useCourses } from '../store'
 import { praise } from '../cheer'
 import { change, openSheet } from '../ui'
@@ -88,7 +88,7 @@ const VIA: Record<string, string> = { zoom: 'Zoom', youtube: 'YouTube', live: 'L
 function RecordingRow({ item, course, mixed }: RowProps) {
   return (
     <li className={'row split ' + (item.done ? 'on' : '')}>
-      <Open doc={item} className="opens" label={'Play ' + item.t}><Tile s={item.s} icon="play" /><span className="grow keep"><strong>{item.t}</strong><small>{facts(place(item, course, mixed), near(dayOf(item.at), today()), VIA[item.via ?? ''])}</small></span></Open>
+      <Open doc={item} className="opens" label={'Play ' + item.t}><Tile s={item.s} icon="play" /><span className="grow keep"><strong>{item.t}</strong><small>{facts(lineOf(item.text), place(item, course, mixed), near(dayOf(item.at), today()), VIA[item.via ?? ''])}</small></span></Open>
       <Tick on={item.done} label={item.t + ': watched'} onClick={() => set([['done:' + item.id, !item.done]])} />
       {more(item, course)}
     </li>

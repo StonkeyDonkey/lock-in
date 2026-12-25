@@ -69,12 +69,13 @@ const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 const EMPTY = /^(?:bio|biology|chem|chemistry|phy|physics|english|maths?|science|class|lesson|session|lecture|online|live|rec(?:or|o)?dings?|video|office|hours?|part|revision|notes?|summary|hw|homework|cw|classwork|quiz|mock|exam|questions?|past|papers?|classified|worksheet|sheet|answers?|ms|qp|mark|scheme|igcse|handwritten|hamdwritten|written|full|solving|course|plan|cs|ch|chapter|ol|al|the|a|an|and|of|in|on|to|for|with|\d+)$/
 /** The words of a title that say what it is about. "Bio class 5" has none. */
 const about = (t: string) => plain(tidy(t)).split(' ').filter((w) => w && !EMPTY.test(w))
+/** The short first line under a title: "Bonding". */
+export const lineOf = (text = '') => { const l = text.split('\n')[0].trim(); return l.length <= 60 && !/https?:|pass\s*(?:code|word)/i.test(l) ? l : '' }
 /** What a post is about: its title, else the line under it, else its file. "21/11 Chemistry class 2" with "Bonding" under it is Bonding. */
 function says(i: View, items: View[]): string {
-  const line = (text = '') => { const l = text.split('\n')[0].trim(); return l.length <= 60 && !/https?:/i.test(l) ? l : '' }
   const file = (name = '') => { const n = name.replace(/\.\w{2,4}$/, ''); return /\bch(?:apter|\.)?\s*\d.*/i.exec(n)?.[0] ?? n }
   const post = i.id.split(':')[1], mates = i.id.startsWith('m:') ? items.filter((o) => o !== i && o.id.split(':')[1] === post) : []
-  return [i.t, line(i.text), file(i.file), ...mates.map((o) => file(o.file))].find((t) => about(t).length) ?? ''
+  return [i.t, lineOf(i.text), file(i.file), ...mates.map((o) => file(o.file))].find((t) => about(t).length) ?? ''
 }
 const covers = (a: string[], b: string[]) => a.length > 0 && a.every((w) => b.includes(w))
 

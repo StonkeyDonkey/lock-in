@@ -12,10 +12,13 @@ export async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); toast('Copied') } catch { toast('Copying isn’t allowed here. Hold the words to copy them.') }
 }
 
+/** More than one link, or any words (a passcode can be written in many ways): she has to see it before leaving. */
+const saysMore = (text = '') => { const rest = text.split(/https?:\/\/\S+/); return rest.length > 2 || !!rest.join('').trim() }
+
 /** A tap opens the file or video itself. It asks first only when there is something to choose or to read: her own copy, a passcode, or nothing attached. */
 export function Open({ doc, className, label, onOpen, children }: { doc: Doc; className?: string; label?: string; onOpen?: () => void; children: ReactNode }) {
   const mine = useApp().state['mine:' + doc.id], zoom = doc.via === 'zoom' || doc.via === 'live'
-  if (doc.url && !mine && !(zoom && doc.text)) return <a className={className} href={doc.url} {...away} aria-label={label} onClick={onOpen}>{children}</a>
+  if (doc.url && !mine && !(zoom && saysMore(doc.text))) return <a className={className} href={doc.url} {...away} aria-label={label} onClick={onOpen}>{children}</a>
   const sheet = mine ? <CopySheet doc={doc} /> : zoom ? <ZoomSheet doc={doc} /> : <NothingSheet doc={doc} />
   return <button className={className} aria-label={label} onClick={() => openSheet(doc.t, sheet)}>{children}</button>
 }
