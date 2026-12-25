@@ -1,0 +1,11 @@
+node_modules
+dist
+*.tsbuildinfo
+.clasp.json
+.DS_Store
+# Private: notes, sketches and pictures stay on the computer.
+docs
+mockup
+screenshots
+.claude
+connection-test

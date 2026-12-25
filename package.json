@@ -1,0 +1,9 @@
+{
+  "name": "lock-in",
+  "private": true,
+  "version": "0.1.0",
+  "description": "One student's Google Classroom, sorted, with reminders and an exam plan",
+  "scripts": {
+    "test": "node backend/tests/core.test.js && node backend/tests/remind.test.js && node backend/tests/webpush.test.js && node backend/tests/router.test.js && node frontend/src/model.test.ts && node frontend/src/plan.test.ts"
+  }
+}
