@@ -138,11 +138,16 @@ function subjectsFor(name, posts) {
   return other.length ? [other[0][0]] : [];
 }
 
-/** The same homework posted twice within a day is shown once: the one with a date stays, and `also` remembers the other. */
+/** The same homework or file posted twice within a day is shown once: homework with a date stays, and `also` remembers the other. */
 function onlyOnce(items) {
   var out = [], seen = {};
   items.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (i) {
-    if (i.kind !== 'task') return out.push(i);
+    if (i.kind !== 'task') {
+      var file = i.kind + ':' + i.id.split(':')[2], had = seen[file];
+      if (i.kind === 'news' || !i.url || !had || i.at - had.at > DAY) { seen[file] = i; return out.push(i); }
+      had.also = (had.also || []).concat(i.id);
+      return;
+    }
     var key = i.files.length ? i.files.map(function (f) { return f.url; }).sort().join() : i.t.toLowerCase().replace(/\W+/g, ' ').trim();
     var first = seen[key];
     if (!first || i.at - first.at > DAY || (first.due && i.due && first.due !== i.due)) { seen[key] = i; return out.push(i); }

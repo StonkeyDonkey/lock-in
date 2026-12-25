@@ -177,7 +177,7 @@ textarea { padding: 12px 14px; }
 @media (prefers-reduced-transparency: reduce) { .tabs { background: var(--card); backdrop-filter: none; } }
 @media (min-width: 820px) {
   main { max-width: none; margin-left: 220px; padding: 36px max(30px, calc((100% - 1300px) / 2)) 60px; }
-  main.center, main.narrow:not(:is(.tabs ~ *)) { margin-inline: auto; max-width: 640px; }
+  main.center, main.narrow:not(:is(.tabs ~ *)) { margin-inline: auto; max-width: 640px; padding-inline: 18px; }
   .tabs ~ .narrow > * { max-width: 760px; }
   .tabs { inset: 0 auto 0 0; width: 220px; max-width: none; margin: 0; flex-direction: column; gap: 4px; padding: 28px 14px; border-radius: 0; background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: inset -1px 0 var(--line); }
   .tabs button { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 13px; min-height: 50px; padding: 0 14px; border-radius: 14px; font-size: 1rem; }

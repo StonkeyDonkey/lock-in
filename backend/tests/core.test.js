@@ -94,6 +94,13 @@ check('posted twice: once on screen, keeping the date and both ids', () => {
   assert.strictEqual(sort({ work: [post('1', 'Hw 1'), post('2', 'Hw 2')] }).items.length, 2);
 });
 
+check('the same note or recording posted twice in a day is one; another file, or days later, is not', () => {
+  const notes = (id, key, day) => post(id, 'Physics handwritten notes', { materials: [pdf(key, 'notes.pdf')], ...(day ? { creationTime: at(day) } : {}) });
+  assert.deepStrictEqual(sort({ materials: [notes('1', 'a'), notes('2', 'a')] }).items.map((i) => i.also?.length), [1]);
+  assert.strictEqual(sort({ materials: [notes('1', 'a'), notes('2', 'b')] }).items.length, 2);
+  assert.strictEqual(sort({ materials: [notes('1', 'a'), notes('2', 'a', 9)] }).items.length, 2);
+});
+
 check('newest wins, and a tie is settled the same way everywhere', () => {
   assert.ok(ctx.isNewer(2, 'a', 1, 'b')); assert.ok(!ctx.isNewer(1, 'z', 2, 'a')); assert.ok(ctx.isNewer(1, 'b', 1, 'a')); assert.ok(!ctx.isNewer(1, 'a', 1, 'a'));
   assert.ok(ctx.isOld(1, 91 * 864e5)); assert.ok(!ctx.isOld(1, 89 * 864e5)); assert.ok(!ctx.isOld(0, 91 * 864e5)); // nothing posted yet
