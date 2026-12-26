@@ -1,5 +1,5 @@
 // The real server on fake Google services with invented classes, to try the app without real data.
-//   node backend/tests/mockServer.js     then open the link it prints
+//   node backend/tests/mockServer.js     then open one of the links it prints
 const http = require('node:http');
 const { createContext } = require('./fakeAppsScript');
 const gs = createContext(), DAY = 864e5, now = Date.now();
@@ -37,7 +37,9 @@ const old = { id: '104', name: 'Chemistry (last year)', creationTime: iso(400), 
 gs._classes = [sci, eng, bio, old];
 gs.turnOn(); gs.newLink();
 gs.console.log = console.log;
-console.log('#key=' + gs._alert.split('#key=')[1]);
+console.log('Her link: #key=' + gs._alert.split('#key=')[1]);
+gs.newParentLink();
+console.log('Parent link: #key=' + gs._alert.split('#key=')[1]);
 let paused = false;
 http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');

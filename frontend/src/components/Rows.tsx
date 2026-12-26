@@ -1,7 +1,7 @@
 // The rows every screen is made of.
 import { useState, type ReactNode } from 'react'
 
-import { lineOf, clock, dayOf, HARDNESS, isLate, knownOf, LEVELS, near, ratedAs, tone, videoSearch, webLink, type CourseView, type Doc, type View } from '../model'
+import { lineOf, clock, dayOf, HARDNESS, isLate, isSitting, knownOf, LEVELS, near, ratedAs, tone, videoSearch, webLink, type CourseView, type Doc, type View } from '../model'
 import { set, topics, useCourses } from '../store'
 import { praise } from '../cheer'
 import { change, openSheet } from '../ui'
@@ -123,7 +123,7 @@ export function TaskRow({ item, course, mixed }: RowProps) {
       <Tick on={item.done} label={item.t + ': done'} onClick={() => (item.done ? set([['done:' + item.id, false]]) : change([['done:' + item.id, true]], praise(Math.floor(Math.random() * 100), state.me?.from)))} />
       <div className="grow">
         <strong>{item.t}</strong>
-        <small>{facts(place(item, course, mixed), item.type ?? 'Homework', !!time && time !== '11:59 PM' && 'by ' + time)}</small>
+        <small>{facts(place(item, course, mixed), item.type ?? 'Homework', !!time && time !== '11:59 PM' && (isSitting(item) ? 'at ' : 'by ') + time)}</small>
         {item.moved ? <small className="moved">Your teacher changed this date</small> : null}
         {files.length || hand ? <div className="files">{files.map((f, i) => <Open key={f.id} doc={f} className="pill" label={`${item.t}: ${names[i]}`}>{state['mine:' + f.id] ? <Icon name="pencil" size={15} /> : null}{names[i]}</Open>)}{hand ? <a className="pill" href={item.post} target="_blank" rel="noopener" aria-label={`Hand in ${item.t} in Google Classroom`}><Icon name="upload" size={15} />Hand in</a> : null}</div> : null}
       </div>

@@ -2,7 +2,7 @@ import Cheer from '../components/Cheer'
 import Icon from '../components/Icon'
 import { Chev, List, Tile, today, useRow } from '../components/Rows'
 import Settings, { updated } from '../components/Settings'
-import { clock, dayOf, isLate, near, tone, type CourseView } from '../model'
+import { dayOf, isLate, tone, whenOf, type CourseView } from '../model'
 import { pushState } from '../push'
 import { refresh, useApp, useCourses } from '../store'
 import { go, openSheet } from '../ui'
@@ -20,8 +20,14 @@ export function CourseRow({ c }: { c: CourseView }) {
   )
 }
 
+/** Shown when nothing has come from Classroom for 3 hours. */
+export function Stale() {
+  const { synced, problem, busy } = useApp()
+  return synced && Date.now() - synced > 3 * 36e5 ? <p className="note top">Not updated since {updated(synced)}. {problem === 'offline' ? 'It will catch up when there is internet.' : <button className="inline" disabled={busy} onClick={() => void refresh()}>{busy ? 'Trying…' : 'Try now'}</button>}</p> : null
+}
+
 export default function Home() {
-  const { state, synced, problem, busy } = useApp(), { courses, items } = useCourses(), row = useRow(), now = Date.now(), day = today()
+  const { courses, items, state } = useCourses(), row = useRow(), now = Date.now(), day = today()
   const open = items.filter((i) => i.kind === 'task' && !i.done), ahead = open.filter((i) => i.due && i.due > now).sort((a, b) => a.due! - b.due!), week = ahead.filter((i) => dayOf(i.due!) < day + 7)
   const nodate = open.filter((i) => !i.due), late = open.filter((i) => isLate(i, now)), next = ahead[0]
   const fresh = items.filter((i) => isNew(i.at) && !i.own).sort((a, b) => b.at - a.at), old = courses.filter((c) => c.old), on = pushState() === 'on'
@@ -31,13 +37,13 @@ export default function Home() {
         <div><small className="date">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</small><h1>{state.me?.name ? 'Hi, ' + state.me.name : 'Lock-in'}</h1></div>
         <button className="round" aria-label="Settings" onClick={() => openSheet('Settings', <Settings />)}><Icon name="gear" /></button>
       </div>
-      {synced && now - synced > 3 * 36e5 ? <p className="note top">Not updated since {updated(synced)}. {problem === 'offline' ? 'It will catch up when there is internet.' : <button className="inline" disabled={busy} onClick={() => void refresh()}>{busy ? 'Trying…' : 'Try now'}</button>}</p> : null}
+      <Stale />
       <div className="cols">
         <div>
           <section className="hero">
             {next ? <>
               <div className="big">{week.length || ahead.length}</div><p className="label">{week.length ? 'due this week' : 'due later'}</p>
-              <p><b>{next.t}</b><br />{near(dayOf(next.due!), day)} at {clock(next.due!)}</p>
+              <p><b>{next.t}</b><br />{whenOf(next, day)}</p>
               <Cheer />
               {on ? <p className="rings"><Icon name="bell" size={20} />Reminders at 10 AM and 2 hours before</p> : null}
               <button className="wide" onClick={() => go('todo')}>Open homework</button>

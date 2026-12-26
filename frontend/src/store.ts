@@ -5,11 +5,11 @@ import { api, ApiError, API_URL, takeKey, type Change, type SyncAnswer } from '.
 import { dbAll, dbWrite } from './db'
 import { join, topicsOf, type Course, type CourseView, type Item, type State, type View } from './model'
 
-export type Snap = { ready: boolean; key: string; items: Item[]; courses: Course[]; state: State; synced: number; problem: '' | 'offline' | 'signed_out' | 'server'; busy: boolean }
+export type Snap = { ready: boolean; key: string; items: Item[]; courses: Course[]; state: State; synced: number; /** opened with a parent link: the server decides */ parent: boolean; problem: '' | 'offline' | 'signed_out' | 'server'; busy: boolean }
 type Kept = { t: number; v: unknown }
-type Copy = { items: Item[]; courses: Course[]; version: string; last: number; synced: number; offset: number }
+type Copy = { items: Item[]; courses: Course[]; version: string; last: number; synced: number; offset: number; parent?: boolean }
 
-let snap: Snap = { ready: false, key: takeKey(), items: [], courses: [], state: {}, synced: 0, problem: '', busy: false }
+let snap: Snap = { ready: false, key: takeKey(), items: [], courses: [], state: {}, synced: 0, parent: false, problem: '', busy: false }
 let copy: Copy = { items: [], courses: [], version: '', last: 0, synced: 0, offset: 0 }
 const times = new Map<string, number>(), unsent = new Set<string>(), subs = new Set<() => void>()
 const show = (part: Partial<Snap>) => { snap = { ...snap, ...part }; subs.forEach((f) => f()) }
@@ -64,10 +64,10 @@ function take(a: SyncAnswer, sent: Change[]) {
   const writes: Parameters<typeof dbWrite>[0] = [], state = { ...snap.state }
   for (const [key, t] of sent) if (times.get(key) === t) { unsent.delete(key); writes.push(['unsent', key, undefined]) }
   for (const [key, t, v] of a.rows) if (!unsent.has(key)) { state[key] = v; times.set(key, t); writes.push(['state', key, { t, v } satisfies Kept]) }
-  copy = { items: a.items ?? copy.items, courses: a.courses ?? copy.courses, version: a.version, last: a.last, synced: a.synced, offset: Math.abs(a.now - Date.now()) > 60_000 ? a.now - Date.now() : 0 }
+  copy = { items: a.items ?? copy.items, courses: a.courses ?? copy.courses, version: a.version, last: a.last, synced: a.synced, parent: a.parent, offset: Math.abs(a.now - Date.now()) > 60_000 ? a.now - Date.now() : 0 }
   writes.push(['kv', 'copy', copy])
   void keep(writes)
-  show({ items: copy.items, courses: copy.courses, synced: copy.synced, problem: '', ...(a.rows.length ? { state } : {}) })
+  show({ items: copy.items, courses: copy.courses, synced: copy.synced, parent: !!copy.parent, problem: '', ...(a.rows.length ? { state } : {}) })
 }
 
 let running: Promise<void> | undefined, again = false
@@ -116,7 +116,7 @@ export async function start() {
     const mine = { ...snap.state }
     for (const [k, x] of state) if (!times.has(k)) { mine[k] = x.v; times.set(k, x.t) }
     waiting.forEach(([k]) => unsent.add(k))
-    show({ state: mine, items: copy.items, courses: copy.courses, synced: copy.synced })
+    show({ state: mine, items: copy.items, courses: copy.courses, synced: copy.synced, parent: !!copy.parent })
   } catch (e) { console.error('Nothing could be read from this device', e) }
   show({ ready: copy.synced > 0 || !snap.key })
   void navigator.storage?.persist?.().catch(() => {})

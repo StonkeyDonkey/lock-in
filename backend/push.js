@@ -4,7 +4,8 @@
 
 // Only real push services, so the server can't be pointed at some other address.
 var PUSH_ENDPOINT = /^(https:\/\/(?:(?:[\w-]+\.)*push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.notify\.windows\.com))\/\S+$/;
-var MAX_DEVICES = 6; // the list has to fit in one 9 KB property
+var HER = 'PUSH_SUBS', PARENTS = 'PUSH_PARENTS'; // two lists of devices: hers and her parents'
+var MAX_DEVICES = 6; // each list has to fit in one 9 KB property
 
 /** n random bytes. getUuid is Apps Script's only secure random source. */
 function randomBytes_(n) {
@@ -26,40 +27,41 @@ function pushKeys_() {
   });
 }
 
-function pushSubs_() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_SUBS') || '[]'); }
+function pushSubs_(who) { return JSON.parse(PropertiesService.getScriptProperties().getProperty(who) || '[]'); }
 
-function changePushSubs_(change) {
-  withLock_(function () { PropertiesService.getScriptProperties().setProperty('PUSH_SUBS', JSON.stringify(change(pushSubs_()))); });
+function changePushSubs_(who, change) {
+  withLock_(function () { PropertiesService.getScriptProperties().setProperty(who, JSON.stringify(change(pushSubs_(who)))); });
 }
 
 /** Remembers this device. The app calls it at every start, so a lost subscription repairs itself. */
-function notifyOn_(sub) {
+function notifyOn_(who, sub) {
   var keys = (sub && sub.keys) || {}, endpoint = String((sub && sub.endpoint) || '');
   if (endpoint.length > 600 || !PUSH_ENDPOINT.test(endpoint) || !WebPush.validKeys(keys.p256dh, keys.auth)) throw apiErr('bad_input');
-  if (pushSubs_().some(function (s) { return s.endpoint === endpoint && s.p256dh === keys.p256dh && s.auth === keys.auth; })) return null;
-  changePushSubs_(function (list) {
+  if (pushSubs_(who).some(function (s) { return s.endpoint === endpoint && s.p256dh === keys.p256dh && s.auth === keys.auth; })) return null;
+  notifyOff_(who === HER ? PARENTS : HER, endpoint); // a device belongs to the link it opened last
+  changePushSubs_(who, function (list) {
     return list.filter(function (s) { return s.endpoint !== endpoint; }).concat({ endpoint: endpoint, p256dh: keys.p256dh, auth: keys.auth }).slice(-MAX_DEVICES);
   });
   return null;
 }
 
-function notifyOff_(endpoint) {
-  changePushSubs_(function (list) { return list.filter(function (s) { return s.endpoint !== endpoint; }); });
+function notifyOff_(who, endpoint) {
+  changePushSubs_(who, function (list) { return list.filter(function (s) { return s.endpoint !== endpoint; }); });
   return null;
 }
 
-/** One notification to every device. code is the push service's answer (0 = none). page: what a tap opens. */
-function sendPush_(title, body, page) {
+/** One notification to every device of `who`. code is the push service's answer (0 = none). page: what a tap opens. */
+function sendPush_(title, body, page, who) {
   var text = JSON.stringify({ web_push: 8030, notification: { title: title, body: body, navigate: APP_URL + (page ? '#' + page : '') } });
   var out = { sent: false, code: 0 }, gone = [];
-  pushSubs_().forEach(function (sub) {
+  pushSubs_(who).forEach(function (sub) {
     var r = deliver_(sub, text);
     if (r.ok) out.sent = true;
     if (r.ok || !out.sent) out.code = r.code;
     if (r.code === 404 || r.code === 410) gone.push(sub.endpoint); // notifications were turned off there
     else if (!r.ok) console.error('Push refused: ' + r.code + ' ' + r.error);
   });
-  if (gone.length) changePushSubs_(function (list) { return list.filter(function (s) { return gone.indexOf(s.endpoint) < 0; }); });
+  if (gone.length) changePushSubs_(who, function (list) { return list.filter(function (s) { return gone.indexOf(s.endpoint) < 0; }); });
   return out;
 }
 

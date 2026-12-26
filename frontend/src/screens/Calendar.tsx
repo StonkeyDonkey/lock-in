@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import Icon from '../components/Icon'
 import { List, today, useRow } from '../components/Rows'
-import { dayOf, groupBy, near, say, tone } from '../model'
+import { dayOf, groupBy, isExam, near, say, tone } from '../model'
 import { cardsOf, left, type Saved } from '../plans'
 import { useCourses } from '../store'
 import { CardRow } from './Plan'
@@ -21,8 +21,8 @@ export default function Calendar() {
           {WEEK.map((x) => <span key={x}>{x}</span>)}
           {blank ? <div style={{ gridColumn: `span ${blank}` }} /> : null}
           {Array.from({ length }, (_, i) => first + i).map((d) => {
-            const due = tasks.get(d) ?? [], open = due.filter((t) => !t.done), study = (cards.get(d) ?? []).some((x) => left(state, x).length), exam = exams(d)
-            return <button key={d} className={d === now ? 'now' : ''} aria-pressed={d === day} aria-label={`${say(d, { day: 'numeric', month: 'long' })}, ${open.length} due${study ? ', study planned' : ''}${exam.length ? ', exam' : ''}`} onClick={() => setDay(d)}>{d - first + 1}<span className="dots">{exam.length ? <i className="exam" /> : null}{open.slice(0, 3).map((t) => <i key={t.id} className={tone(t.s)} />)}{study ? <i className="study" /> : null}</span></button>
+            const due = tasks.get(d) ?? [], open = due.filter((t) => !t.done), study = (cards.get(d) ?? []).some((x) => left(state, x).length), exam = exams(d).length > 0 || open.some(isExam)
+            return <button key={d} className={d === now ? 'now' : ''} aria-pressed={d === day} aria-label={`${say(d, { day: 'numeric', month: 'long' })}, ${open.length} due${study ? ', study planned' : ''}${exam ? ', exam' : ''}`} onClick={() => setDay(d)}>{d - first + 1}<span className="dots">{exam ? <i className="exam" /> : null}{open.filter((t) => !isExam(t)).slice(0, 3).map((t) => <i key={t.id} className={tone(t.s)} />)}{study ? <i className="study" /> : null}</span></button>
           })}
         </div>
         <div>

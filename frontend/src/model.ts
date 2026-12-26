@@ -1,9 +1,10 @@
 // What the screens show: the copy of Classroom (items) with everything she did (state) laid over it. No browser code here.
+import type { Card } from './plan.ts'
 
 export type Kind = 'note' | 'rec' | 'task' | 'q' | 'news'
 /** One file or link that can be opened. `file` is what a download of it is called. */
 export type Doc = { id: string; t: string; url?: string; dl?: string; file?: string; via?: string; a?: boolean; post?: string; text?: string }
-export type Item = Doc & { c: string; kind: Kind; s: string; at: number; due?: number | null; type?: string; done?: boolean; files?: Doc[]; also?: string[]; topic?: string }
+export type Item = Doc & { c: string; kind: Kind; s: string; at: number; due?: number | null; type?: string; done?: boolean; /** returned by the teacher, which can happen to work that never came */ back?: boolean; files?: Doc[]; also?: string[]; topic?: string }
 export type Course = { id: string; name: string; level: string; subjects: string[]; at: number; old: boolean; url?: string; gone?: boolean }
 /** Her side: one value per key. The keys are listed in the build plan; the server checks them (STATE_KEY in backend/core.js). */
 export type State = Record<string, any>
@@ -138,6 +139,36 @@ export function topicsOf(course: CourseView, state: State): { topics: Topic[]; r
 export const ratedAs = (item: View, topics: Topic[]) => topics.find((t) => t.ids.includes(item.id))?.ids ?? [item.id]
 export const knownOf = (state: State, ids: string[], prefix: 'known:' | 'hard:' = 'known:'): number => { for (const id of ids) { const v = state[prefix + id]; if (v !== undefined && v !== null) return v } return prefix === 'hard:' ? 2 : 0 }
 
+// ---- what her parents see ----
+
+export type Followed = Item & { place: string; due: number | null; exam: boolean; sitting: boolean; own: boolean; handed: boolean; ticked: boolean }
+/**
+ * Every homework and exam in her current classes. Classroom's word comes first: what she hid, moved or gave a later date is
+ * still here, with the teacher's date, and only Classroom says it was handed in. (backend/remind.js does the same for messages.)
+ */
+export function followed(items: Item[], courses: CourseView[], state: State): Followed[] {
+  const open = new Map(courses.filter((c) => !c.old).map((c) => [c.id, c.name])), hand: Item[] = Object.keys(state).filter((k) => k.startsWith('own:') && state[k]).map((k) => ({ ...state[k], id: k }))
+  return [...items, ...hand].filter((i) => i.kind === 'task' && open.has(i.c)).map((i) => {
+    const own = i.id.startsWith('own:'), date = setFor(state, 'date:', i), theirs = i.due ?? null, hers = date && (own ? (date.was ?? null) === theirs : !theirs)
+    return { ...i, t: setFor(state, 'edit:', i)?.t || i.t, place: open.get(i.c)!, due: hers ? date.due ?? null : theirs, exam: isExam(i), sitting: isSitting(i), own, handed: !own && !!i.done, ticked: !!setFor(state, 'done:', i) }
+  })
+}
+/** Work added by hand has nowhere to be handed in, so there her tick is enough. */
+export const unsettled = (x: Followed) => !x.handed && !(x.own && x.ticked)
+export const standing = (x: Followed) => (x.handed ? (x.back ? 'Returned by teacher' : 'Handed in') : x.ticked ? 'She says done' : x.own ? 'Not done' : 'Not handed in')
+
+/** The last 7 days: steps of her study plan, and the lessons posted. `starts`: the plan's first day, when it is still ahead. */
+export function studied(courses: CourseView[], state: State, today: number) {
+  const id = state.plan?.id, cards: Card[] = id ? Object.keys(state).filter((k) => k.startsWith(`card:${id}:`) && state[k]).map((k) => state[k]) : []
+  const count = (list: Card[]) => { const steps = list.flatMap((x) => x.steps.map((s) => !!state[`step:${x.key}:${s[0]}`])); return { done: steps.filter(Boolean).length, all: steps.length } }
+  const lessons = courses.filter((c) => !c.old).flatMap((c) => {
+    const topics = topicsOf(c, state).topics
+    return c.items.filter((i) => (i.kind === 'note' || i.kind === 'rec') && !i.own && i.via !== 'none' && dayOf(i.at) > today - 7)
+      .map((item) => ({ item, ok: item.kind === 'rec' ? item.done : knownOf(state, ratedAs(item, topics)) > 0 }))
+  })
+  return { lessons, plan: id ? { ...count(cards.filter((x) => x.d > today - 7 && x.d <= today)), today: count(cards.filter((x) => x.d === today)), starts: cards.length && cards.every((x) => x.d > today) ? Math.min(...cards.map((x) => x.d)) : null } : null }
+}
+
 // ---- small things the screens share ----
 
 /** Map.groupBy, for browsers from before late 2023. */
@@ -147,7 +178,13 @@ export function groupBy<T, K>(list: T[], key: (x: T) => K): Map<K, T[]> {
   return out
 }
 
-export const isLate = (i: View, now: number) => !i.done && !!i.due && i.due <= now
+/** A test, on Classroom or added by hand. */
+export const isExam = (i: Item) => i.type === 'Exam' || i.type === 'Quiz'
+/** An exam added by hand: something she goes to, so it is never late (backend/remind.js does the same). */
+export const isSitting = (i: Item) => i.id.startsWith('own:') && isExam(i)
+/** "Tomorrow at 10:00 AM". For an exam the end of the day stands for "the time isn't known". */
+export const whenOf = (i: Item, today: number) => near(dayOf(i.due!), today) + (isSitting(i) && clock(i.due!) === '11:59 PM' ? '' : ' at ' + clock(i.due!))
+export const isLate = (i: View, now: number) => !i.done && !!i.due && i.due <= now && !isSitting(i)
 export const tone = (s: string) => (['Biology', 'Chemistry', 'Physics', 'English'].includes(s) ? s : 'General')
 /** The passcode in a teacher's message, if there is one. */
 export const passcode = (text = '') => /pass\s*(?:code|word)\s*(?:is)?\s*[:：=-]?\s*([^\s,;]+)/i.exec(text)?.[1] ?? ''

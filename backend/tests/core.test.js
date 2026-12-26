@@ -106,4 +106,17 @@ check('newest wins, and a tie is settled the same way everywhere', () => {
   assert.ok(ctx.isOld(1, 91 * 864e5)); assert.ok(!ctx.isOld(1, 89 * 864e5)); assert.ok(!ctx.isOld(0, 91 * 864e5)); // nothing posted yet
   assert.ok(ctx.safeEqual('abc', 'abc')); for (const [a, b] of [['abc', 'abd'], ['abc', 'ab'], ['', 'a'], ['aa', 'a'], ['a', '']]) assert.ok(!ctx.safeEqual(a, b));
 });
+check('a test is told apart from homework about one', () => {
+  const type = (t) => one({ work: [post('1', t)] }).type;
+  assert.deepStrictEqual(['Mock exam 1', 'Chemistry test 2', 'Unit test', 'December mock', 'Final exams'].map(type), Array(5).fill('Exam'));
+  assert.deepStrictEqual(['Past exam questions', 'Hw 5 before the exam', 'Tests for ions', 'Exam revision', 'Mock paper', 'Test tube reactions', 'Latest work'].map(type), Array(7).fill('Homework'));
+  assert.deepStrictEqual(['Quiz 1', 'Physics CW 3 (mock)'].map(type), ['Quiz', 'Classwork']);
+});
+
+check('returned by the teacher is not the same as handed in', () => {
+  const s = (state) => { const i = one({ work: [post('1', 'Hw')], submissions: [{ courseWorkId: '1', state }] }); return [i.done, i.back]; };
+  assert.deepStrictEqual(['TURNED_IN', 'RETURNED', 'CREATED', 'RECLAIMED_BY_STUDENT'].map(s), [[true, undefined], [true, true], [false, undefined], [false, undefined]]);
+  const twice = (a, b) => { const i = one({ work: [post('1', 'Hw'), post('2', 'Hw')], submissions: [{ courseWorkId: '1', state: a }, { courseWorkId: '2', state: b }] }); return [i.done, i.back]; };
+  assert.deepStrictEqual([twice('CREATED', 'RETURNED'), twice('RETURNED', 'TURNED_IN'), twice('TURNED_IN', 'RETURNED')], [[true, true], [true, undefined], [true, undefined]]);
+});
 console.log(n + ' sorting checks passed');

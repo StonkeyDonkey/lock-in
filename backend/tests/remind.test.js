@@ -91,4 +91,62 @@ check("her date counts until the teacher changes theirs", () => {
   assert.strictEqual(notices([task(1, cairo(12, 30, 18))], now, state).length, 0);
   assert.strictEqual(notices([task(2, null)], now, state).length, 1);
 });
+
+// ---- exams added by hand, and what parents hear ----
+const exam = (t, due, more = {}) => ({ c: 'c1', kind: 'task', type: 'Exam', t, due, ...more });
+const evening = (items, now, state = {}, sent = {}) => { const e = ctx.parentEvening(items, courses, state, now, local, sent); return e && plain(e); };
+const pdue = (items, now, state = {}, sent = {}) => plain(ctx.parentDue(items, courses, state, now, local, sent));
+
+check('an exam is "at" a time, not "due"; without a time it is the evening before, and no time is made up', () => {
+  assert.strictEqual(notices([], cairo(12, 27, 8), { 'own:1': exam('Science exam', cairo(12, 27, 10)) })[0].title, 'Science exam is at 10:00 AM');
+  const day = { 'own:1': exam('Science exam', cairo(12, 27, 23, 59)) };
+  assert.deepStrictEqual(notices([], cairo(12, 26, 17, 59), day), []);
+  assert.strictEqual(notices([], cairo(12, 26, 18), day)[0].title, 'Science exam is tomorrow');
+  assert.strictEqual(notices([], cairo(12, 27, 9), day)[0].title, 'Science exam is today'); // added on the day itself
+  assert.match(over([], cairo(12, 27, 10), day).body, /^Today: Science exam$/);
+  assert.match(over([], cairo(12, 26, 10), day).body, /^Tomorrow: Science exam$/);
+  assert.strictEqual(over([task(1, null)], cairo(12, 29, 10), day).body, '1 has no date'); // sat already: not "past its date"
+  const ahead = plain(ctx.alarmsAhead([task(1, cairo(12, 27, 23, 59))], courses, day, cairo(12, 26, 12), local));
+  assert.deepStrictEqual(ahead.map((a) => [a.at, a.title]), [[cairo(12, 26, 18), 'Science exam is tomorrow'], [cairo(12, 27, 21, 59), 'Hw 1 is due at 11:59 PM']]);
+});
+
+check('parents hear at 6 PM what is due tomorrow, exams first, and what is still open tonight', () => {
+  const items = [task(5, cairo(12, 26, 23, 59)), task(6, cairo(12, 27, 23, 59)), task(7, cairo(12, 27, 12), { done: true }), task(8, cairo(12, 28, 12)), task(9, cairo(12, 27, 13), { c: 'c0' })], state = { 'own:1': exam('Science exam', cairo(12, 27, 10)) };
+  assert.strictEqual(evening(items, cairo(12, 26, 17, 59), state), null);
+  const e = evening(items, cairo(12, 26, 18), state);
+  assert.deepStrictEqual([e.title, e.body], ['Exam tomorrow', 'Science exam, 10:00 AM\nAlso due tomorrow: Hw 6\nStill open tonight: Hw 5']);
+  assert.strictEqual(evening(items, cairo(12, 26, 22), state), null); // too late in the evening
+  assert.deepStrictEqual([evening([task(6, cairo(12, 27, 23, 59))], cairo(12, 26, 18)).title, evening([task(6, cairo(12, 27, 23, 59))], cairo(12, 26, 18)).body], ['Due tomorrow', 'Hw 6']);
+  assert.strictEqual(evening([task(5, cairo(12, 26, 23, 59))], cairo(12, 26, 18)), null); // tonight alone has its own message
+  assert.strictEqual(evening([], cairo(12, 26, 18), { 'own:1': exam('A', cairo(12, 27, 23, 59)), 'own:2': exam('B', cairo(12, 27, 9)) }).body, 'B, 9:00 AM\nA');
+});
+
+check('added at 8 PM for tomorrow: told that evening, once', () => {
+  const now = cairo(12, 26, 20), first = evening([task(6, cairo(12, 27, 12))], cairo(12, 26, 18)), sent = Object.fromEntries(first.keys.map((k) => [k, 1]));
+  assert.strictEqual(evening([task(6, cairo(12, 27, 12))], now, {}, sent), null);
+  const late = evening([task(6, cairo(12, 27, 12))], now, { 'own:1': exam('Science exam', cairo(12, 27, 10)) }, sent);
+  assert.deepStrictEqual([late.title, late.body, late.keys.length], ['Exam tomorrow', 'Science exam, 10:00 AM', 1]);
+  assert.ok(Number(late.keys[0].split('@').pop()) === cairo(12, 27, 10)); // so it can be forgotten afterwards
+});
+
+check('2 hours before, parents hear only about what Classroom has not got', () => {
+  const due = cairo(12, 26, 18), now = cairo(12, 26, 16), state = { me: { name: 'Sam' } }, say = (i, s) => pdue([i], now, { ...state, ...s }).map((x) => [x.title, x.body]);
+  assert.deepStrictEqual(say(task(1, due)), [['Hw 1 is due at 6:00 PM', 'Sam hasn’t handed it in yet.']]);
+  assert.deepStrictEqual(say(task(1, due), { 'done:w:1': true }), [['Hw 1 is due at 6:00 PM', 'Sam says it’s done, but it isn’t handed in.']]);
+  assert.deepStrictEqual(say(task(1, due, { done: true }), { 'done:w:1': false }), []); // handed in, whatever she ticks
+  for (const s of [{ 'edit:w:1': { hide: true } }, { 'edit:w:1': { kind: 'q' } }, { 'date:w:1': { due: due + 9e9, was: due } }]) assert.strictEqual(say(task(1, due), s).length, 1);
+  assert.strictEqual(say(task(1, due, { c: 'c0' })).length, 0);
+  assert.deepStrictEqual(pdue([task(1, due), task(2, due)], now, state).map((x) => [x.title, x.body]), [['2 things are due at 6:00 PM', 'Not handed in yet: Hw 1, Hw 2']]);
+  const own = (v) => pdue([], now, { ...state, 'own:1': { c: 'c1', kind: 'task', t: 'Essay', due }, ...v }).map((x) => x.body);
+  assert.deepStrictEqual([own({}), own({ 'done:own:1': true })], [['Sam hasn’t ticked it yet.'], []]);
+  assert.strictEqual(pdue([task(1, null)], now, { 'date:w:1': { due, was: null } }).length, 1); // the teacher gave no date, she did
+  assert.deepStrictEqual(pdue([task(1, due)], now, {}, { ['w:1@' + due]: 1 }), []);
+});
+
+check('an exam 2 hours before; without a time, the evening before is enough', () => {
+  const at = (h, m = 0) => ({ 'own:1': exam('Science exam', cairo(12, 27, h, m)) });
+  assert.deepStrictEqual(pdue([], cairo(12, 27, 8), at(10)).map((x) => [x.title, x.body]), [['Science exam is at 10:00 AM', 'Added by hand, not on Classroom.']]);
+  for (const h of [9, 18, 22]) assert.deepStrictEqual(pdue([], cairo(12, 27, h), at(23, 59)), []);
+  assert.strictEqual(pdue([], cairo(12, 27, 9), { ...at(10), 'date:own:1': { due: cairo(12, 27, 20), was: cairo(12, 27, 10) } }).length, 0); // she corrected its time
+});
 console.log(n + ' reminder checks passed');

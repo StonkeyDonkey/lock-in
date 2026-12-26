@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { cheer, praise } from './cheer.ts'
-import { join, topicsOf, tidy, passcode, webLink, dueAt, dayOf, iso, fromIso, videoSearch, ratedAs, type Course, type Item, type State } from './model.ts'
+import { followed, isLate, standing, studied, unsettled, whenOf, join, topicsOf, tidy, passcode, webLink, dueAt, dayOf, iso, fromIso, videoSearch, ratedAs, type Course, type Item, type State } from './model.ts'
 
 let n = 0; const check = (name: string, fn: () => void) => { fn(); n++; console.log('  ✓ ' + name) }
 const T0 = Date.UTC(2026, 11, 10, 9), DAY = 864e5
@@ -96,5 +96,33 @@ check('passcodes, links, dates and search words', () => {
 check('cheers name the person only when there is one', () => {
   const all = Array.from({ length: 40 }, (_, i) => [cheer(i), praise(i), cheer(i, 'Kim'), praise(i, 'Kim')])
   assert.ok(all.flat().every((x) => x && !x.includes('{'))); assert.ok(all.some((x) => x[2].includes('Kim')) && !all.some((x) => x[0].includes('Kim')))
+})
+const day = dayOf(T0), local = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime() // this device's clock, as in the app
+const exam = (due: number, more = {}) => ({ c: 'c1', kind: 'task', type: 'Exam', t: 'Science exam', s: 'General', at: T0, due, ...more })
+
+check('an exam says when it is, without a time nobody gave, and is never late', () => {
+  const [at, no, quiz, hw] = one([it('w:1', 'task', 'Quiz 1', 'General', 0, { type: 'Quiz', due: local(11, 23, 59) }), it('w:2', 'task', 'Hw', 'General', 0, { due: local(11, 23, 59) })], { 'own:1': exam(local(11, 10)), 'own:2': exam(local(11, 23, 59)) }).items.sort((a, b) => a.id.localeCompare(b.id))
+  assert.deepStrictEqual([at, no, quiz, hw].map((i) => whenOf(i, day)), ['Tomorrow at 10:00 AM', 'Tomorrow', 'Tomorrow at 11:59 PM', 'Tomorrow at 11:59 PM'])
+  assert.deepStrictEqual([at, no, quiz, hw].map((i) => isLate(i, local(12, 9))), [false, false, true, true])
+})
+
+check('parents see what Classroom says, whatever she hid, moved or ticked', () => {
+  const items = [it('w:1', 'task', 'Hw 1', 'General', 0, { due: 100, done: true }), it('w:2', 'task', 'Hw 2', 'General', 0, { due: 200 }), it('w:3', 'task', 'Hw 3', 'General', 0, { due: 300 }), it('w:4', 'task', 'Quiz 1', 'General', 0, { due: 400, done: true, back: true, type: 'Quiz' }), it('w:5', 'task', 'Hw 5', 'General', 0), it('m:1:a', 'note', 'Cells')]
+  const state: State = { 'done:w:1': false, 'done:w:2': true, 'edit:w:3': { hide: true, kind: 'q', t: 'Sheet 3' }, 'date:w:3': { due: 999, was: 300 }, 'date:w:5': { due: 500, was: null }, 'own:1': exam(600), 'own:2': exam(700, { type: 'Homework', t: 'Essay' }), 'done:own:2': true, 'date:own:1': { due: 650, was: 600 }, 'own:3': null }
+  const f = followed(items, join(items, [sci], state), state)
+  assert.deepStrictEqual(f.map((x) => [x.t, x.due, standing(x), unsettled(x)]), [['Hw 1', 100, 'Handed in', false], ['Hw 2', 200, 'She says done', true], ['Sheet 3', 300, 'Not handed in', true], ['Quiz 1', 400, 'Returned by teacher', false], ['Hw 5', 500, 'Not handed in', true], ['Science exam', 650, 'Not done', true], ['Essay', 700, 'She says done', false]])
+  assert.deepStrictEqual(f.map((x) => [x.exam, x.sitting]).slice(3, 7), [[true, false], [false, false], [true, true], [false, false]])
+  assert.strictEqual(followed(items, join(items, [sci], { 'course:c1': { old: true } }), {}).length, 0)
+})
+
+check('studying: her plan and new lessons over the last 7 days', () => {
+  const items = [it('m:1:a', 'note', 'Cells', 'Biology', -1), it('m:2:b', 'note', 'Enzymes', 'Biology', -2), it('m:3:c', 'rec', 'Osmosis lesson', 'Biology', -3), it('m:4:d', 'rec', 'Bonding lesson', 'Chemistry', -3), it('m:5:e', 'note', 'Too old', 'Biology', -7), it('m:6:f', 'rec', 'Class 6', 'Chemistry', -1, { via: 'none' }), it('m:7:g', 'q', 'Past paper', 'Biology', -1)]
+  const card = (id: string, d: number, steps: string[]) => ({ id, d, n: 0, kind: 'study', c: 'c1', key: id, t: id, m: 10, steps: steps.map((x) => [x, x, 5]) })
+  const state: State = { 'known:m:1:a': 1, 'done:m:3:c': true, 'own:v': { c: 'c1', kind: 'rec', t: 'Hers', s: 'Biology', at: T0 }, plan: { id: 'p', setup: {} }, 'card:p:a': card('a', day - 1, ['v0', 'n']), 'card:p:b': card('b', day, ['n', 'q0']), 'card:p:c': card('c', day - 7, ['n']), 'card:p:d': card('d', day + 1, ['n']), 'step:a:v0': true, 'step:a:n': true, 'step:b:n': true }
+  const s = studied(join(items, [sci], state), state, day)
+  assert.deepStrictEqual(s.lessons.map((l) => [l.item.t, l.ok]), [['Cells', true], ['Enzymes', false], ['Osmosis lesson', true], ['Bonding lesson', false]])
+  assert.deepStrictEqual(s.plan, { done: 3, all: 4, today: { done: 1, all: 2 }, starts: null })
+  assert.strictEqual(studied(join(items, [sci], {}), {}, day).plan, null)
+  assert.deepStrictEqual(studied([], { plan: { id: 'p' }, 'card:p:d': card('d', day + 3, ['n']) }, day).plan, { done: 0, all: 0, today: { done: 0, all: 0 }, starts: day + 3 })
 })
 console.log(n + ' app data checks passed')

@@ -52,6 +52,8 @@ main { max-width: 640px; margin: 0 auto; padding: calc(26px + env(safe-area-inse
 .hero .rest { margin: 8px 0 30px; max-width: 50%; }
 .hero .rings { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: .92rem; }
 .hero .full { margin-top: 8px; }
+.hero .when { font: 700 2.7rem/1.1 var(--round); letter-spacing: -.03em; margin: 2px 0 8px; }
+.hero .inline { color: #fff; min-height: 44px; margin: 0; }
 .hero .wide { margin-top: 18px; background: #fff; color: var(--main); }
 .buddy { position: absolute; right: 14px; top: 34px; }
 .cheer { display: block; width: 100%; margin-top: 20px; text-align: left; } .cheer:active { transform: none; }
@@ -67,6 +69,8 @@ main { max-width: 640px; margin: 0 auto; padding: calc(26px + env(safe-area-inse
 .list { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; list-style: none; }
 .list:not(.row) > * + * { border-top: 1px solid var(--line); }
 .list.flat { box-shadow: inset 0 0 0 1px var(--line); }
+.list.inset { border-radius: 0; box-shadow: none; border-top: 1px solid var(--line); }
+.turn { display: flex; } [aria-expanded="true"] > .turn { transform: rotate(90deg); }
 .list :focus-visible { outline-offset: -3px; }
 .row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 18px; text-align: left; }
 .row strong { font-weight: 600; }
@@ -84,6 +88,7 @@ main { max-width: 640px; margin: 0 auto; padding: calc(26px + env(safe-area-inse
 button.pill, a.pill { min-height: 44px; padding: 0 14px; }
 .pill[aria-pressed=true] { background: var(--main); color: #fff; }
 .warn { background: var(--warn-bg); color: var(--warn); }
+.good { background: var(--bio-bg); color: var(--bio); }
 .moved { color: var(--warn); font-weight: 600; }
 .box { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--muted); display: grid; place-items: center; color: transparent; transition: background-color .15s, border-color .15s; }
 .on > .tick .box, .on > .row .box, [aria-pressed=true] > .box { background: var(--main); border-color: var(--main); color: #fff; }

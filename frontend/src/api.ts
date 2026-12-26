@@ -5,7 +5,7 @@ export const API_URL: string = import.meta.env.VITE_API_URL || ''
 
 export class ApiError extends Error {}
 export type Change = [key: string, time: number, value: unknown]
-export type SyncAnswer = { rows: Change[]; last: number; now: number; synced: number; version: string; courses?: Course[]; items?: Item[] }
+export type SyncAnswer = { rows: Change[]; last: number; now: number; synced: number; version: string; courses?: Course[]; items?: Item[]; /** this is a parent link */ parent?: boolean }
 
 const KEY = 'lockin.key'
 /** The private link is opened once: it leaves the key here and disappears from the address bar. */

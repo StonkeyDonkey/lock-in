@@ -2,6 +2,7 @@
  * Lock-in: Apps Script web app, attached to one private Google Sheet and able to open only that sheet.
  * Rules live in core.js and remind.js; reading Classroom in classroom.js; notifications in push.js.
  * First time: open the sheet and choose Lock-in > Turn on, then Lock-in > New private link.
+ * Parents have a link of their own (Lock-in > New parent link): the same data, and they can only add exams.
  */
 var APP_URL = 'https://stonkeydonkey.github.io/lock-in/'; // the app's address
 
@@ -18,15 +19,17 @@ function doPost(e) {
 }
 
 function route_(req) {
-  var hash = PropertiesService.getScriptProperties().getProperty('KEY_HASH');
-  if (!hash || !req || typeof req.key !== 'string' || !safeEqual(sha256_(req.key), hash)) throw apiErr('signed_out');
+  var sent = req && typeof req.key === 'string' ? sha256_(req.key) : '';
+  var opens = function (name) { var hash = PropertiesService.getScriptProperties().getProperty(name); return !!hash && safeEqual(sent, hash); };
+  var hers = opens('KEY_HASH'), parent = !hers && opens('PARENT_HASH'), who = parent ? PARENTS : HER;
+  if (!hers && !parent) throw apiErr('signed_out');
   switch (req.action) {
-    case 'sync': return sync_(req);
-    case 'refresh': readClassroom_(); return sync_(req);
+    case 'sync': return sync_(req, parent);
+    case 'refresh': readClassroom_(); return sync_(req, parent);
     case 'notify': return { key: pushKeys_().pub };
-    case 'notifyOn': return notifyOn_(req.sub);
-    case 'notifyOff': return notifyOff_(String(req.endpoint));
-    case 'notifyTest': return sendPush_('Lock-in', 'Reminders work on this device.');
+    case 'notifyOn': return notifyOn_(who, req.sub);
+    case 'notifyOff': return notifyOff_(who, String(req.endpoint));
+    case 'notifyTest': return sendPush_('Lock-in', 'Reminders work on this device.', '', who);
     default: throw apiErr('unknown_action');
   }
 }
@@ -35,10 +38,10 @@ function route_(req) {
  * Saves this device's changes, then returns every change it hasn't seen (seq > after), plus what won for each
  * key it just sent. The class copy goes along only when it differs from the one the device has.
  */
-function sync_(req) {
+function sync_(req, parent) {
   var now = Date.now(), changes = checkChanges(req.changes || [], now), after = Number(req.after) || 0, sent = {}, rows;
   changes.forEach(function (c) { sent[c.key] = 1; });
-  if (changes.length) rows = withLock_(function () { return saveChanges_(changes); });
+  if (changes.length) rows = withLock_(function () { return saveChanges_(changes, parent); });
   else rows = rows_('State', 4);
   var last = 0, out = { rows: [], now: now };
   rows.forEach(function (r) {
@@ -49,6 +52,7 @@ function sync_(req) {
   // A device that has seen more than there is (the sheet was put back to an older version) gets everything again.
   if (after > last) out.rows = rows.map(function (r) { return [r[0], Number(r[1]), JSON.parse(r[2])]; });
   out.last = last;
+  if (parent) out.parent = true;
   var props = PropertiesService.getScriptProperties(), version = props.getProperty('VERSION') || '';
   out.synced = Number(props.getProperty('SYNCED')) || 0;
   if (version !== req.version) { var copy = withLock_(copy_); out.courses = copy.courses; out.items = copy.items; version = props.getProperty('VERSION') || ''; }
@@ -57,9 +61,10 @@ function sync_(req) {
 }
 
 /** One row per key: key, time, value, seq. seq grows with every saved change, so a device can ask for "the rest". */
-function saveChanges_(changes) {
+function saveChanges_(changes, parent) {
   var rows = rows_('State', 4), at = {}, seq = 0, old = rows.length;
   rows.forEach(function (r, i) { at[r[0]] = i; seq = Math.max(seq, Number(r[3])); });
+  if (parent && !changes.every(function (c) { return parentMay(c.key, c.json, (rows[at[c.key]] || [])[2]); })) throw apiErr('bad_input');
   var changed = {};
   changes.forEach(function (c) {
     var i = at[c.key], r = rows[i];
@@ -87,6 +92,7 @@ function tick() {
   if (now - (Number(props.getProperty('TRIED')) || 0) > 14 * 6e4) readClassroom_();
   try { alarms_(now); } catch (e) { console.error('Alarms: ' + (e && e.message)); } // tried again in 5 minutes
   remind_(now);
+  remindParents_(now);
 }
 
 /**
@@ -113,23 +119,38 @@ function alarms_(now) {
 }
 
 function remind_(now) {
-  if (!pushSubs_().length) return;
+  if (!pushSubs_(HER).length) return;
   var props = PropertiesService.getScriptProperties(), copy = copy_(), state = state_();
   var today = String(local_(now).day);
   if (isMorning(now, local_) && props.getProperty('MORNING') !== today) {
     var o = overview(copy.items, copy.courses, state, now, local_);
-    if (!o || sendPush_(o.title, o.body, 'todo').sent) props.setProperty('MORNING', today);
+    if (!o || sendPush_(o.title, o.body, 'todo', HER).sent) props.setProperty('MORNING', today);
   }
-  var sent = JSON.parse(props.getProperty('RUNG') || '{}');
-  Object.keys(sent).forEach(function (k) { if (Number(k.split('@').pop()) < now) delete sent[k]; });
-  dueNotices(copy.items, copy.courses, state, now, local_, sent).forEach(function (n) {
-    if (!sendPush_(n.title, n.body, 'todo').sent) return; // tried again in 5 minutes
-    n.keys.forEach(function (k) { sent[k] = 1; });
-    props.setProperty('RUNG', JSON.stringify(sent));
-  });
+  var sent = rung_('RUNG', now);
+  ring_('RUNG', sent, dueNotices(copy.items, copy.courses, state, now, local_, sent), 'todo', HER);
   var synced = Number(props.getProperty('SYNCED')) || 0;
   if (synced && now - synced > DAY && props.getProperty('STALE') !== String(synced) &&
-    sendPush_('Your classes stopped updating', 'Nothing new has come from Google Classroom for a day. Please tell whoever looks after this app.').sent) props.setProperty('STALE', String(synced));
+    sendPush_('Your classes stopped updating', 'Nothing new has come from Google Classroom for a day. Please tell whoever looks after this app.', '', HER).sent) props.setProperty('STALE', String(synced));
+}
+
+/** Parents get notifications only: nothing of theirs goes in a calendar. */
+function remindParents_(now) {
+  if (!pushSubs_(PARENTS).length) return;
+  var copy = copy_(), state = state_(), sent = rung_('PARENTS_RUNG', now), evening = parentEvening(copy.items, copy.courses, state, now, local_, sent);
+  ring_('PARENTS_RUNG', sent, (evening ? [evening] : []).concat(parentDue(copy.items, copy.courses, state, now, local_, sent)), '', PARENTS);
+}
+/** What was already sent, { "id@due": 1 }, without what is over. */
+function rung_(name, now) {
+  var sent = JSON.parse(PropertiesService.getScriptProperties().getProperty(name) || '{}');
+  Object.keys(sent).forEach(function (k) { if (Number(k.split('@').pop()) < now) delete sent[k]; });
+  return sent;
+}
+function ring_(name, sent, notices, page, who) {
+  notices.forEach(function (n) {
+    if (!sendPush_(n.title, n.body, page, who).sent) return; // tried again in 5 minutes
+    n.keys.forEach(function (k) { sent[k] = 1; });
+    PropertiesService.getScriptProperties().setProperty(name, JSON.stringify(sent));
+  });
 }
 
 // ---- small helpers ----
@@ -180,7 +201,7 @@ function setup() {
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Lock-in').addItem('Turn on', 'turnOn').addItem('New private link', 'newLink').addToUi();
+  SpreadsheetApp.getUi().createMenu('Lock-in').addItem('Turn on', 'turnOn').addItem('New private link', 'newLink').addItem('New parent link', 'newParentLink').addToUi();
 }
 
 /** The first click makes Google ask for permission. Then it reads Classroom, starts the timer and puts the alarms in her calendar. */
@@ -195,8 +216,14 @@ function turnOn() {
 }
 
 /** Only a hash of the key is kept, so the link is shown once. The old link stops working. */
-function newLink() {
+function newLink() { makeLink_('KEY_HASH', 'Open this link once on each of her devices. Any older link has stopped working.'); }
+/** Devices with the old parent link also stop getting reminders, until they open the new one. */
+function newParentLink() {
+  makeLink_('PARENT_HASH', 'For parents only: open this link once on each parent’s phone. Any older parent link has stopped working.');
+  changePushSubs_(PARENTS, function () { return []; });
+}
+function makeLink_(name, text) {
   var key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-  PropertiesService.getScriptProperties().setProperty('KEY_HASH', sha256_(key));
-  SpreadsheetApp.getUi().alert('Open this link once on each device. Any older link has stopped working.\n\n' + APP_URL + '#key=' + key);
+  PropertiesService.getScriptProperties().setProperty(name, sha256_(key));
+  SpreadsheetApp.getUi().alert(text + '\n\n' + APP_URL + '#key=' + key);
 }

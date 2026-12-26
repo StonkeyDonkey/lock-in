@@ -157,4 +157,51 @@ check('after a day without a sync she is told once', () => {
   later(DAY + 14 * 36e5); gs.tick(); gs.tick(); // midnight: no overview in the way
   assert.strictEqual(gs._pushes.length, 1);
 });
+const parentOf = (gs) => { gs.newParentLink(); const k = gs._alert.split('#key=')[1]; return (body) => gs.post({ key: k, action: 'sync', ...body }); };
+const exam = (more = {}) => ({ c: '11', kind: 'task', type: 'Exam', t: 'Science exam', s: '', at: NOW, due: NOW + DAY, ...more });
+check('a parent link opens the same data, says so, and a new one replaces the old', () => {
+  const { gs, get, ask } = start(), parent = parentOf(gs);
+  get({ changes: [['known:t1', NOW, 2]] });
+  const d = parent({}).data;
+  assert.deepStrictEqual([d.parent, d.items.length, val(d)], [true, 6, { 'known:t1': 2 }]);
+  assert.strictEqual(get({}).parent, undefined);
+  const next = parentOf(gs);
+  assert.deepStrictEqual([parent({}).error, next({}).ok, ask({}).ok], ['signed_out', true, true]);
+  gs.newLink(); assert.ok(next({}).ok); // hers changing leaves theirs alone
+  delete gs._props.PARENT_HASH; assert.strictEqual(next({}).error, 'signed_out');
+});
+
+check('parents can add, change and remove exams, and nothing else', () => {
+  const { gs, get } = start(), parent = parentOf(gs), refused = (changes) => assert.strictEqual(parent({ changes }).error, 'bad_input');
+  get({ changes: [['own:hw', NOW, { ...exam(), type: 'Homework' }], ['own:hers', NOW, exam()], ['own:quiz', NOW, exam({ type: 'Quiz', url: 'https://x.example', via: 'link' })]] });
+  assert.ok(parent({ changes: [['own:e1', NOW, exam()]] }).ok);
+  assert.strictEqual(val(get({}))['own:e1'].t, 'Science exam');
+  assert.ok(parent({ changes: [['own:e1', NOW + 1, exam({ due: NOW + 2 * DAY })], ['own:hers', NOW + 1, null]] }).ok);
+  const before = JSON.stringify(gs._sheets.State._rows);
+  for (const bad of [['done:w:1', NOW, true], ['me', NOW, {}], ['edit:own:e1', NOW, { t: 'x' }], ['own:hw', NOW + 5, null], ['own:quiz', NOW + 5, null], ['own:hw', NOW + 5, exam()], ['own:e2', NOW, { ...exam(), type: 'Homework' }], ['own:e2', NOW, exam({ url: 'https://x.example' })],
+    ['own:e2', NOW, exam({ due: null })], ['own:e2', NOW, exam({ due: '5' })], ['own:e2', NOW, exam({ t: 'x'.repeat(201) })], ['own:e2', NOW, exam({ t: { a: 1 } })], ['own:e2', NOW, exam({ s: {} })], ['own:e2', NOW, 5], ['own:e2', NOW, [1]]]) refused([['own:ok', NOW, exam()], bad]);
+  assert.strictEqual(JSON.stringify(gs._sheets.State._rows), before); // refused as a whole
+});
+
+check('a device gets the reminders of the link it opened last, and only those', () => {
+  const { gs, get } = start(), parent = parentOf(gs), d = device(), list = (k) => JSON.parse(gs._props[k] || '[]').length;
+  get({ action: 'notifyOn', sub: d }); assert.deepStrictEqual([list('PUSH_SUBS'), list('PUSH_PARENTS')], [1, 0]);
+  assert.ok(parent({ action: 'notifyOn', sub: d }).ok); assert.deepStrictEqual([list('PUSH_SUBS'), list('PUSH_PARENTS')], [0, 1]);
+  assert.ok(parent({ action: 'notifyOn', sub: device() }).ok); get({ action: 'notifyOn', sub: device() });
+  parent({ action: 'notifyTest' }); assert.strictEqual(gs._pushes.length, 2);
+  parent({ action: 'notifyOff', endpoint: d.endpoint }); assert.deepStrictEqual([list('PUSH_SUBS'), list('PUSH_PARENTS')], [1, 1]);
+  gs.newParentLink(); assert.deepStrictEqual([list('PUSH_SUBS'), list('PUSH_PARENTS')], [1, 0]); // whoever had the old link hears nothing more
+});
+check('parents get their own messages, once, and hers stay hers', () => {
+  const work = [post('w', 'Hw 5', { dueDate: { year: 2026, month: 12, day: 26 }, dueTime: { hours: 16 } })]; // tomorrow, 18:00 in Cairo
+  const { gs, get, later } = start([cls('11', 'Science A', { work })]), parent = parentOf(gs), calls = gs._calendarCalls;
+  assert.ok(parent({ action: 'notifyOn', sub: device() }).ok);
+  gs.tick(); assert.strictEqual(gs._pushes.length, 0); // 10 AM is her message, and no device of hers is on
+  later(8 * 36e5); gs._codes = [500, 500]; gs.tick(); // 6 PM, refused twice
+  gs.tick(); later(5 * MIN); gs.tick(); assert.strictEqual(gs._pushes.length, 3); // sent on the next try, then never again
+  later(22 * 36e5); gs.tick(); later(5 * MIN); gs.tick(); assert.strictEqual(gs._pushes.length, 4); // 2 hours before
+  assert.deepStrictEqual(Object.keys(JSON.parse(gs._props.PARENTS_RUNG)).length, 2);
+  later(3 * 36e5); get({ changes: [['own:2', gs._now, exam({ due: gs._now + 36e5 })]] }); gs.tick();
+  assert.deepStrictEqual([gs._pushes.length, Object.keys(JSON.parse(gs._props.PARENTS_RUNG)).length], [5, 1]); // what is over is forgotten
+});
 console.log(n + ' server checks passed');
